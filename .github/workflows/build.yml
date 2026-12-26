@@ -1,0 +1,132 @@
+name: build
+
+on:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  PROJECT: Qingyao.Avalonia/Qingyao.Avalonia.csproj
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple Silicon)
+            os: macos-14
+            rid: osx-arm64
+            artifact: Qingyao-macOS-arm64
+            singlefile: false
+          - name: macOS (Intel)
+            os: macos-14
+            rid: osx-x64
+            artifact: Qingyao-macOS-x64
+            singlefile: false
+          - name: Windows x64
+            os: windows-latest
+            rid: win-x64
+            artifact: Qingyao-Windows-x64
+            singlefile: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: 缓存 NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Qingyao.Avalonia/**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: 编译
+        run: dotnet build ${{ env.PROJECT }} -c Release
+
+      # macOS 不用单文件：Avalonia 的 .dylib 走独立文件更稳；Windows 用单文件方便分发
+      - name: 发布（self-contained）
+        run: >
+          dotnet publish ${{ env.PROJECT }}
+          -c Release -r ${{ matrix.rid }} --self-contained true
+          -p:PublishSingleFile=${{ matrix.singlefile }}
+          -p:IncludeNativeLibrariesForSelfExtract=${{ matrix.singlefile }}
+          -p:DebugType=none -o publish/${{ matrix.rid }}
+
+      # ---------- macOS：组装 .app ----------
+      - name: 组装 .app（macOS）
+        if: runner.os == 'macOS'
+        run: |
+          APP="dist/Qingyao.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp -R "publish/${{ matrix.rid }}/." "$APP/Contents/MacOS/"
+          chmod +x "$APP/Contents/MacOS/Qingyao"
+          cp Qingyao.Avalonia/AppBundle/Info.plist "$APP/Contents/Info.plist"
+          # 用 logo 生成 .icns（和本地打包脚本一致）
+          ICONSET=/tmp/qingyao.iconset
+          rm -rf "$ICONSET" && mkdir -p "$ICONSET"
+          for size in 16 32 64 128 256 512; do
+            sips -z $size $size Qingyao.Avalonia/Assets/logo_head.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null 2>&1 || true
+            double=$((size * 2))
+            sips -z $double $double Qingyao.Avalonia/Assets/logo_head.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null 2>&1 || true
+          done
+          iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Qingyao.icns" || true
+          codesign --force --deep --sign - "$APP" || echo "跳过签名（未配置证书）"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "Qingyao-${{ matrix.rid }}.zip"
+
+      # ---------- Windows：压缩发布目录 ----------
+      - name: 打包 zip（Windows）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Copy-Item Qingyao.Avalonia/README.md "publish/${{ matrix.rid }}/README.md" -ErrorAction SilentlyContinue
+          Compress-Archive -Path "publish/${{ matrix.rid }}/*" -DestinationPath "Qingyao-${{ matrix.rid }}.zip"
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: Qingyao-${{ matrix.rid }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: 发布到 GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 下载全部产物
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: 创建 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*.zip
+          generate_release_notes: true
+          body: |
+            Qingyao（青瑶）启动器 —— Avalonia 版
+
+            - macOS：解压 `Qingyao-osx-arm64.zip` 得到 `Qingyao.app`（首次打开若提示来源不明，右键 → 打开）
+            - Windows：解压 `Qingyao-win-x64.zip`，双击 `Qingyao.exe`
