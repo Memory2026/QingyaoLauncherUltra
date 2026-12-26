@@ -1,0 +1,46 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Qingyao.PageLoginAuthlib"
+        Title="外置登录"
+        Width="560" Height="580"
+        MinWidth="500" MinHeight="540"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource QaBaseBrush}">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="18">
+        <StackPanel Spacing="6">
+            <TextBlock Text="外置登录（authlib-injector）" Classes="h2" />
+            <TextBlock Text="适用于 LittleSkin、各家私服皮肤站等支持 Yggdrasil 的认证服务器；启动时会自动挂载 authlib-injector。"
+                       Classes="dim" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Spacing="14" Margin="0,16,0,0">
+            <StackPanel Spacing="6">
+                <TextBlock Text="认证服务器地址（API Root）" Classes="body" />
+                <TextBox Name="ApiBox" PlaceholderText="https://littleskin.cn/api/yggdrasil" />
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="邮箱 / 用户名" Classes="body" />
+                <TextBox Name="UserBox" PlaceholderText="you@example.com" />
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="密码" Classes="body" />
+                <TextBox Name="PasswordBox" PasswordChar="●" />
+            </StackPanel>
+
+            <Border Classes="inset" Padding="12">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="状态" Classes="body" />
+                    <TextBlock Name="StatusText" Classes="dim" TextWrapping="Wrap"
+                               Text="填好上面三项后点「登录」。密码只用于这一次向认证服务器换令牌，不会被保存。" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Name="CancelButton" Content="取消" Theme="{StaticResource QaButton}" Width="90" Height="36" />
+            <Button Name="LoginButton" Content="登录" Theme="{StaticResource QaPrimaryButton}" Width="110" />
+        </StackPanel>
+    </Grid>
+</Window>

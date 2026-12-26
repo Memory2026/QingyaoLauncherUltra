@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Qingyao.PageLoginMs">
+    <!-- 像 PCL 那样：不是整页替换，而是窗口内浮出的一张小对话框 -->
+    <Border Width="520" CornerRadius="12" Padding="22,20,22,18"
+            Background="{DynamicResource QaSurfaceBrush}"
+            BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1"
+            BoxShadow="0 12 32 0 #22000000">
+        <StackPanel Spacing="10">
+            <TextBlock Text="登录 Minecraft" FontSize="18" FontWeight="SemiBold"
+                       Foreground="{DynamicResource QaTextBrush}" Margin="0,0,0,2" />
+
+            <TextBlock Name="StepText" Classes="body" TextWrapping="Wrap" Text="" />
+
+            <TextBlock Classes="dim" TextWrapping="Wrap"
+                       Text="如果网络环境不佳，网页可能一直加载不出来，届时请使用 VPN 并重试。" />
+
+            <TextBlock Name="AltText" Classes="dim" TextWrapping="Wrap"
+                       Text="你也可以用其他设备打开 https://www.microsoft.com/link 并输入上述授权码。" />
+
+            <TextBlock Name="StatusText" Classes="dim" TextWrapping="Wrap" Text="正在向微软申请授权码…" />
+
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,8,0,0">
+                <Button Name="ReopenButton" Content="重新打开网页" Theme="{StaticResource QaButton}" />
+                <Button Name="CopyCodeButton" Content="复制代码" Theme="{StaticResource QaButton}" Width="96" />
+                <Button Name="CancelButton" Content="取消" Theme="{StaticResource QaPrimaryButton}"
+                        Width="90" Height="36" FontSize="13" FontWeight="Normal" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>
