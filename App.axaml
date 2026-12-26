@@ -1,0 +1,90 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Qingyao.App"
+             RequestedThemeVariant="Light">
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <!-- 明亮（默认）：与 UI19 bright 配色一致 -->
+            <SolidColorBrush x:Key="QaBaseBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="QaSurfaceBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="QaSurface2Brush" Color="#F5F5F5" />
+            <SolidColorBrush x:Key="QaChromeBrush" Color="#F7F7F7" />
+            <SolidColorBrush x:Key="QaLineBrush" Color="#E6E6E6" />
+            <SolidColorBrush x:Key="QaLineStrongBrush" Color="#D2D2D2" />
+            <SolidColorBrush x:Key="QaTextBrush" Color="#1B1B1B" />
+            <SolidColorBrush x:Key="QaTextDimBrush" Color="#3D3D3D" />
+            <SolidColorBrush x:Key="QaMutedBrush" Color="#6B7280" />
+            <SolidColorBrush x:Key="QaAccentBrush" Color="#2B2F33" />
+            <SolidColorBrush x:Key="QaAccentHoverBrush" Color="#1F2226" />
+            <SolidColorBrush x:Key="QaAccentDimBrush" Color="#E7E9EB" />
+            <SolidColorBrush x:Key="QaOnAccentBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="QaHoverBrush" Color="#F0F0F0" />
+            <SolidColorBrush x:Key="QaOkBrush" Color="#2F7D4F" />
+            <SolidColorBrush x:Key="QaErrorBrush" Color="#A33A2E" />
+
+            <ControlTheme x:Key="QaButton" TargetType="Button">
+                <Setter Property="Background" Value="{DynamicResource QaSurfaceBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource QaLineStrongBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Foreground" Value="{DynamicResource QaTextBrush}" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="16,0" />
+                <Setter Property="Height" Value="36" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Name="Root"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter Name="PART_ContentPresenter"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover /template/ Border#Root">
+                    <Setter Property="Background" Value="{DynamicResource QaHoverBrush}" />
+                </Style>
+                <Style Selector="^:pressed /template/ Border#Root">
+                    <Setter Property="Opacity" Value="0.82" />
+                </Style>
+                <Style Selector="^:disabled">
+                    <Setter Property="Opacity" Value="0.4" />
+                </Style>
+            </ControlTheme>
+
+            <ControlTheme x:Key="QaPrimaryButton" TargetType="Button" BasedOn="{StaticResource QaButton}">
+                <Setter Property="Background" Value="{DynamicResource QaAccentBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="{DynamicResource QaOnAccentBrush}" />
+                <Setter Property="Height" Value="44" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Style Selector="^:pointerover /template/ Border#Root">
+                    <Setter Property="Background" Value="{DynamicResource QaAccentHoverBrush}" />
+                </Style>
+            </ControlTheme>
+
+            <ControlTheme x:Key="QaGhostButton" TargetType="Button" BasedOn="{StaticResource QaButton}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="10,0" />
+                <Setter Property="Foreground" Value="{DynamicResource QaTextDimBrush}" />
+            </ControlTheme>
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <Application.Styles>
+        <Fluent2Theme />
+        <StyleInclude Source="avares://Qingyao/Styles/Theme.axaml" />
+    </Application.Styles>
+</Application>
