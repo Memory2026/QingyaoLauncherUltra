@@ -27,12 +27,12 @@ jobs:
       matrix:
         include:
           - name: macOS (Apple Silicon)
-            os: macos-14
+            os: macos-15
             rid: osx-arm64
             artifact: Qingyao-macOS-arm64
             singlefile: false
           - name: macOS (Intel)
-            os: macos-14
+            os: macos-15
             rid: osx-x64
             artifact: Qingyao-macOS-x64
             singlefile: false
