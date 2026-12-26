@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Qingyao.PageSetup">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="18,16,18,22" Spacing="14" MaxWidth="780" HorizontalAlignment="Left">
+            <StackPanel Spacing="4">
+                <TextBlock Text="设置" Classes="h2" />
+                <TextBlock Text="这里的值是全局默认值；某个版本单独设置过的话，以版本设置为准。"
+                           Classes="dim" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="游戏与 Java" Classes="h2" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="游戏目录（versions / libraries / assets 都在这里）" Classes="body" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox Name="GameDirBox" />
+                            <Button Grid.Column="1" Name="BrowseGameDirButton" Content="浏览…"
+                                    Theme="{StaticResource QaButton}" Width="86" />
+                        </Grid>
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Java 可执行文件（留空＝自动探测）" Classes="body" />
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                            <TextBox Name="JavaBox" PlaceholderText="留空时按版本要求自动挑选已安装的 JDK" />
+                            <Button Grid.Column="1" Name="BrowseJavaButton" Content="浏览…"
+                                    Theme="{StaticResource QaButton}" Width="86" />
+                            <Button Grid.Column="2" Name="DetectJavaButton" Content="自动探测"
+                                    Theme="{StaticResource QaButton}" Width="96" />
+                        </Grid>
+                        <TextBlock Name="JavaResult" Classes="dim" TextWrapping="Wrap" Text="点「自动探测」列出本机可用的 Java。" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="启动设置" Classes="h2" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="分配内存（MB）" Classes="body" />
+                        <NumericUpDown Name="MemoryBox" Minimum="512" Maximum="65536" Increment="256"
+                                       FormatString="0" Width="220" HorizontalAlignment="Left" />
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="额外 JVM 参数" Classes="body" />
+                        <TextBox Name="JvmBox" PlaceholderText="-XX:+UseG1GC …（空格分隔）" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="关于这一版" Classes="h2" />
+                    <TextBlock Name="AboutText" Classes="body" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Name="OpenDataButton" Content="打开数据目录" Theme="{StaticResource QaButton}" />
+                        <Button Name="OpenLogsButton" Content="打开日志目录" Theme="{StaticResource QaButton}" />
+                    </StackPanel>
+                    <TextBlock Name="SaveHint" Classes="dim" TextWrapping="Wrap" Text="" />
+                </StackPanel>
+            </Border>
+
+            <Button Name="SaveButton" Content="保存设置" Theme="{StaticResource QaPrimaryButton}"
+                    Width="180" HorizontalAlignment="Left" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

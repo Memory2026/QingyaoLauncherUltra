@@ -1,0 +1,106 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Threading;
+namespace Qingyao;
+
+/// <summary>
+/// 游戏进程：启动、日志实时回传（同时落盘到 logs/launch-*.log）、退出码上报。
+/// </summary>
+public sealed class ModGame
+{
+    private Process? _process;
+    private readonly object _gate = new();
+
+    public event Action<string>? LogReceived;
+    public event Action<int>? Exited;
+
+    public bool IsRunning
+    {
+        get
+        {
+            lock (_gate)
+            {
+                try { return _process is { HasExited: false }; }
+                catch { return false; }
+            }
+        }
+    }
+
+    public string? LogFilePath { get; private set; }
+    public DateTime? StartedAt { get; private set; }
+    public int? LastExitCode { get; private set; }
+
+    public void Start(LaunchPlan plan)
+    {
+        if (IsRunning) throw new InvalidOperationException("游戏已经在运行了。");
+
+        ModBase.EnsureDirs();
+        var logPath = Path.Combine(ModBase.LogsDir, $"launch-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+        LogFilePath = logPath;
+        StartedAt = DateTime.Now;
+        LastExitCode = null;
+
+        var psi = new ProcessStartInfo(plan.JavaExe)
+        {
+            WorkingDirectory = plan.WorkDir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        foreach (var arg in plan.Arguments) psi.ArgumentList.Add(arg);
+
+        var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+        proc.OutputDataReceived += (_, e) => { if (e.Data is not null) Emit(e.Data, logPath); };
+        proc.ErrorDataReceived += (_, e) => { if (e.Data is not null) Emit(e.Data, logPath); };
+        proc.Exited += (_, _) =>
+        {
+            var code = -1;
+            try { code = proc.ExitCode; } catch { }
+            LastExitCode = code;
+            Emit($"游戏进程已退出（退出码 {code}）。", logPath);
+            Exited?.Invoke(code);
+        };
+
+        lock (_gate) _process = proc;
+
+        Emit($"启动命令：{plan.JavaExe} {string.Join(' ', plan.Arguments)}", logPath);
+        proc.Start();
+        proc.BeginOutputReadLine();
+        proc.BeginErrorReadLine();
+    }
+
+    public void Stop()
+    {
+        lock (_gate)
+        {
+            if (_process is null) return;
+            try
+            {
+                if (!_process.HasExited) _process.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+                // 进程刚好退出
+            }
+        }
+    }
+
+    private void Emit(string line, string logPath)
+    {
+        LogReceived?.Invoke(line);
+        try
+        {
+            File.AppendAllText(logPath, line + Environment.NewLine, Encoding.UTF8);
+        }
+        catch
+        {
+            // 日志落盘失败不影响游戏
+        }
+    }
+}

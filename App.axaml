@@ -80,11 +80,42 @@
                 <Setter Property="Padding" Value="10,0" />
                 <Setter Property="Foreground" Value="{DynamicResource QaTextDimBrush}" />
             </ControlTheme>
+
+            <!-- 极简线条图标按钮：只有描边图形，默认无底色/无边框，悬停才浮出一层淡底 -->
+            <ControlTheme x:Key="QaIconButton" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Width" Value="34" />
+                <Setter Property="Height" Value="34" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Name="Root"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                            <ContentPresenter Name="PART_ContentPresenter"
+                                              Content="{TemplateBinding Content}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover /template/ Border#Root">
+                    <Setter Property="Background" Value="{DynamicResource QaHoverBrush}" />
+                </Style>
+                <Style Selector="^:pressed /template/ Border#Root">
+                    <Setter Property="Opacity" Value="0.7" />
+                </Style>
+            </ControlTheme>
         </ResourceDictionary>
     </Application.Resources>
 
     <Application.Styles>
         <Fluent2Theme />
-        <StyleInclude Source="avares://Qingyao/Styles/Theme.axaml" />
+        <StyleInclude Source="avares://Qingyao/Resources/Theme.axaml" />
     </Application.Styles>
 </Application>

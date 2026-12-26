@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Qingyao.PageLaunchHome">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Grid Margin="18,16,18,18">
+            <StackPanel Spacing="14">
+                <Border Classes="card">
+                    <StackPanel Spacing="14">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <Border Width="76" Height="76" CornerRadius="10"
+                                    Background="{DynamicResource QaSurface2Brush}"
+                                    BorderBrush="{DynamicResource QaLineBrush}"
+                                    BorderThickness="1" ClipToBounds="True">
+                                <Image Name="AvatarImage" Stretch="UniformToFill" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Spacing="6">
+                                <TextBlock Name="AccountTitle" Text="未登录" Classes="title" />
+                                <TextBlock Name="AccountSub" Text="点右上角图标选择登录方式" Classes="body" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Name="AccountMenuButton" Theme="{StaticResource QaIconButton}"
+                                    VerticalAlignment="Top" HorizontalAlignment="Right"
+                                    ToolTip.Tip="账户：登录 / 切换 / 退出">
+                                <Path Data="M12 11.6a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6Z M4.7 19.9c0-3.3 3.3-5.6 7.3-5.6s7.3 2.3 7.3 5.6"
+                                      Stroke="{DynamicResource QaTextBrush}" StrokeThickness="1.5"
+                                      StrokeLineCap="Round" StrokeJoin="Round"
+                                      Width="21" Height="21" Stretch="Uniform" />
+                            </Button>
+                        </Grid>
+
+                        <Grid Name="OfflineForm" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto"
+                              ColumnSpacing="10" RowSpacing="10" IsVisible="False">
+                            <TextBlock Text="用户名" VerticalAlignment="Center" Classes="body" />
+                            <TextBox Grid.Column="1" Name="UsernameBox" PlaceholderText="修竹泽" />
+                            <Button Grid.Row="1" Grid.Column="1" Name="SaveOfflineButton"
+                                    Content="保存离线账户" HorizontalAlignment="Stretch"
+                                    Theme="{StaticResource QaButton}" />
+                        </Grid>
+
+                        <StackPanel Name="AccountListPanel" Spacing="6" IsVisible="False" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="启动" Classes="h2" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <Button Grid.Column="0" Name="LaunchButton" Content="启动游戏"
+                                    Theme="{StaticResource QaPrimaryButton}" HorizontalAlignment="Stretch" />
+                            <Button Grid.Column="1" Name="StopButton" Content="停止" Width="110"
+                                    Theme="{StaticResource QaButton}" IsVisible="False" />
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Name="PickVersionButton" Content="选择版本" Width="150"
+                                    Theme="{StaticResource QaButton}" />
+                            <Button Name="VersionSettingsButton" Content="版本设置" Width="150"
+                                    Theme="{StaticResource QaButton}" />
+                        </StackPanel>
+                        <TextBlock Name="LaunchStatus" Classes="dim" TextWrapping="Wrap" Text="" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

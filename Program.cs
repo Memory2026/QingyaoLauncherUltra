@@ -9,7 +9,7 @@ internal static class Program
     public static int Main(string[] args)
     {
         if (args.Length > 0 && args[0].StartsWith("--", StringComparison.Ordinal))
-            return Qingyao.Core.Cli.Run(args);
+            return Qingyao.ModCli.Run(args);
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         return 0;

@@ -1,0 +1,98 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:Qingyao"
+             x:Class="Qingyao.PageDownloadVersion">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="18,16,18,18" RowSpacing="12">
+        <!-- 标题 + 页签 -->
+        <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="4">
+                <TextBlock Text="游戏版本下载" Classes="h2" />
+                <TextBlock Name="PageSubtitle" Classes="dim" TextWrapping="Wrap"
+                           Text="从 Mojang 官方清单下载原版：版本 json、客户端 jar、依赖库与资源文件都会校验后落盘。" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Name="VersionTabButton" Content="游戏版本" Theme="{StaticResource QaPrimaryButton}" />
+                <Button Name="ModsTabButton" Content="模组" Theme="{StaticResource QaButton}" />
+            </StackPanel>
+        </Grid>
+
+        <Panel Grid.Row="1">
+            <!-- 版本页 -->
+            <Grid Name="VersionPane" RowDefinitions="Auto,*" RowSpacing="12">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                    <ComboBox Name="TypeFilter" Width="130" SelectedIndex="0">
+                        <ComboBoxItem Content="正式版" />
+                        <ComboBoxItem Content="快照" />
+                        <ComboBoxItem Content="全部" />
+                    </ComboBox>
+                    <TextBox Grid.Column="1" Name="SearchBox" PlaceholderText="按版本号搜索，例如 1.21.4 或 26.4" />
+                    <TextBlock Grid.Column="2" Name="GameRootText" Classes="dim" VerticalAlignment="Center" />
+                    <Button Grid.Column="3" Name="RefreshButton" Content="刷新清单"
+                            Theme="{StaticResource QaButton}" />
+                </Grid>
+
+                <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="14">
+                    <Border Classes="card" Padding="14">
+                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                            <TextBlock Text="可下载的官方版本" Classes="h2" />
+                            <Border Grid.Row="1" Classes="inset" Padding="4">
+                                <ListBox Name="OfficialList" Background="Transparent">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="*,Auto" Margin="2,3">
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Text="{Binding Id}" FontSize="14" />
+                                                    <TextBlock Text="{Binding ReleaseDate}" Classes="dim" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding TypeLabel}" Classes="dim"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Border>
+                            <Button Grid.Row="2" Name="InstallButton" Content="安装所选版本"
+                                    Theme="{StaticResource QaPrimaryButton}" HorizontalAlignment="Stretch" Height="40" />
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Column="1" Classes="card" Padding="14">
+                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                            <TextBlock Text="本机已安装" Classes="h2" />
+                            <Border Grid.Row="1" Classes="inset" Padding="4">
+                                <ListBox Name="InstalledList" Background="Transparent">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="*,Auto" Margin="2,3">
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Text="{Binding Id}" FontSize="14" />
+                                                    <TextBlock Text="{Binding Note}" Classes="dim" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="客户端 jar 就绪" Classes="dim"
+                                                           IsVisible="{Binding HasClientJar}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Border>
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+                                <Button Name="SelectButton" Content="设为当前版本" Theme="{StaticResource QaButton}" />
+                                <Button Name="LaunchButton" Content="启动这个版本" Theme="{StaticResource QaButton}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- 模组页 -->
+            <views:PageInstanceMod Name="ModsHost" IsVisible="False" />
+        </Panel>
+
+        <!-- 进度 -->
+        <StackPanel Grid.Row="2" Name="VersionStatusPanel" Spacing="6">
+            <ProgressBar Name="InstallProgress" Minimum="0" Maximum="1" Value="0" IsVisible="False" />
+            <TextBlock Name="StatusText" Classes="dim" TextWrapping="Wrap"
+                       Text="选择左侧任一版本后点「安装所选版本」。已安装过的文件会被跳过，不会重复下载。" />
+        </StackPanel>
+    </Grid>
+</UserControl>

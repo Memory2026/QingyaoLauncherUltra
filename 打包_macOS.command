@@ -26,12 +26,12 @@ cp -R "$OUT"/. "$APP/Contents/MacOS/"
 cp AppBundle/Info.plist "$APP/Contents/Info.plist"
 
 # 生成 .icns（有素材就生成，没有就跳过，不影响启动）
-if [ -f Assets/logo_head.png ]; then
+if [ -f Images/logo_head.png ]; then
   rm -rf /tmp/qingyao_icon.iconset && mkdir -p /tmp/qingyao_icon.iconset
   for size in 16 32 64 128 256 512; do
-    sips -z $size $size Assets/logo_head.png --out "/tmp/qingyao_icon.iconset/icon_${size}x${size}.png" >/dev/null 2>&1 || true
+    sips -z $size $size Images/logo_head.png --out "/tmp/qingyao_icon.iconset/icon_${size}x${size}.png" >/dev/null 2>&1 || true
     double=$((size * 2))
-    sips -z $double $double Assets/logo_head.png --out "/tmp/qingyao_icon.iconset/icon_${size}x${size}@2x.png" >/dev/null 2>&1 || true
+    sips -z $double $double Images/logo_head.png --out "/tmp/qingyao_icon.iconset/icon_${size}x${size}@2x.png" >/dev/null 2>&1 || true
   done
   iconutil -c icns /tmp/qingyao_icon.iconset -o "$APP/Contents/Resources/Qingyao.icns" 2>/dev/null || true
 fi

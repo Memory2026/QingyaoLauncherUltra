@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets/**" />
+    <AvaloniaResource Include="Images/**" />
   </ItemGroup>
 
   <ItemGroup>

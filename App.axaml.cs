@@ -1,9 +1,6 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using Qingyao.Core;
-using Qingyao.Views;
-
 namespace Qingyao;
 
 public partial class App : Application
@@ -12,16 +9,16 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
         Name = "Qingyao";
-        ConfigStore.Shared.Load();
+        ModConfig.Shared.Load();
     }
 
     public override void OnFrameworkInitializationCompleted()
     {
-        ThemeManager.Apply(ConfigStore.Shared.Theme);
+        ModTheme.Apply(ModConfig.Shared.Theme);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow();
+            desktop.MainWindow = new WinMain();
         }
 
         base.OnFrameworkInitializationCompleted();
