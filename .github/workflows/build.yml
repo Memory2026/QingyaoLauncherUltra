@@ -26,21 +26,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macOS (Apple Silicon)
+          # 一个 macOS runner 同时出 Apple 芯片与 Intel 两版：少排一次队，产物和原来一样
+          - name: macOS (arm64 + Intel)
             os: macos-15
-            rid: osx-arm64
-            artifact: Qingyao-macOS-arm64
-            singlefile: false
-          - name: macOS (Intel)
-            os: macos-15
-            rid: osx-x64
-            artifact: Qingyao-macOS-x64
-            singlefile: false
+            rids: osx-arm64 osx-x64
+            artifact: Qingyao-macOS
           - name: Windows x64
             os: windows-latest
-            rid: win-x64
+            rids: win-x64
             artifact: Qingyao-Windows-x64
-            singlefile: true
 
     steps:
       - uses: actions/checkout@v4
@@ -60,61 +54,76 @@ jobs:
       - name: 编译
         run: dotnet build ${{ env.PROJECT }} -c Release
 
-      # macOS 不用单文件：Avalonia 的 .dylib 走独立文件更稳；Windows 用单文件方便分发
-      - name: 发布（self-contained）
-        run: >
-          dotnet publish ${{ env.PROJECT }}
-          -c Release -r ${{ matrix.rid }} --self-contained true
-          -p:PublishSingleFile=${{ matrix.singlefile }}
-          -p:IncludeNativeLibrariesForSelfExtract=${{ matrix.singlefile }}
-          -p:DebugType=none -o publish/${{ matrix.rid }}
+      # macOS 不用单文件：Avalonia 的 .dylib 走独立文件更稳
+      - name: 发布（macOS，self-contained）
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for rid in ${{ matrix.rids }}; do
+            echo "== 发布 $rid =="
+            dotnet publish $PROJECT -c Release -r "$rid" --self-contained true \
+              -p:PublishSingleFile=false -p:DebugType=none -o "publish/$rid"
+          done
 
-      # ---------- macOS：组装 .app ----------
+      # Windows 用单文件方便分发
+      - name: 发布（Windows，单文件 self-contained）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet publish ${{ env.PROJECT }} -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=none -o publish/win-x64
+
+      # ---------- macOS：组装 .app（arm64 / Intel 各一份） ----------
       - name: 组装 .app（macOS）
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
-          APP="dist/Qingyao.app"
-          rm -rf "$APP"
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          cp -R "publish/${{ matrix.rid }}/." "$APP/Contents/MacOS/"
-          chmod +x "$APP/Contents/MacOS/Qingyao"
+          for rid in ${{ matrix.rids }}; do
+            echo "== 组装 $rid 的 .app =="
+            APP="dist/$rid/Qingyao.app"
+            rm -rf "$APP"
+            mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+            cp -R "publish/$rid/." "$APP/Contents/MacOS/"
+            chmod +x "$APP/Contents/MacOS/Qingyao"
 
-          # 仓库根就是项目根：AppBundle / Images 都在当前目录下
-          cp AppBundle/Info.plist "$APP/Contents/Info.plist"
+            # 仓库根就是项目根：AppBundle / Images 都在当前目录下
+            cp AppBundle/Info.plist "$APP/Contents/Info.plist"
 
-          if [ -f AppBundle/Qingyao.icns ]; then
-            cp AppBundle/Qingyao.icns "$APP/Contents/Resources/Qingyao.icns"
-          elif [ -f Images/logo_head.png ]; then
-            # 没有现成 .icns 时用 logo 现生成一份（和本地打包脚本一致）
-            ICONSET=/tmp/qingyao.iconset
-            rm -rf "$ICONSET" && mkdir -p "$ICONSET"
-            for size in 16 32 64 128 256 512; do
-              sips -z $size $size Images/logo_head.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
-              double=$((size * 2))
-              sips -z $double $double Images/logo_head.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
-            done
-            iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Qingyao.icns"
-          fi
+            if [ -f AppBundle/Qingyao.icns ]; then
+              cp AppBundle/Qingyao.icns "$APP/Contents/Resources/Qingyao.icns"
+            elif [ -f Images/logo_head.png ]; then
+              # 没有现成 .icns 时用 logo 现生成一份（和本地打包脚本一致）
+              ICONSET="/tmp/qingyao-$rid.iconset"
+              rm -rf "$ICONSET" && mkdir -p "$ICONSET"
+              for size in 16 32 64 128 256 512; do
+                sips -z $size $size Images/logo_head.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+                double=$((size * 2))
+                sips -z $double $double Images/logo_head.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+              done
+              iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Qingyao.icns"
+            fi
 
-          codesign --force --deep --sign - "$APP" || echo "跳过签名（未配置证书）"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "Qingyao-${{ matrix.rid }}.zip"
-          ls -lh "Qingyao-${{ matrix.rid }}.zip"
+            codesign --force --deep --sign - "$APP" || echo "跳过签名（未配置证书）"
+            ditto -c -k --sequesterRsrc --keepParent "$APP" "Qingyao-$rid.zip"
+            ls -lh "Qingyao-$rid.zip"
+          done
 
       # ---------- Windows：压缩发布目录 ----------
       - name: 打包 zip（Windows）
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Copy-Item README.md "publish/${{ matrix.rid }}/README.md" -ErrorAction SilentlyContinue
-          Compress-Archive -Path "publish/${{ matrix.rid }}/*" -DestinationPath "Qingyao-${{ matrix.rid }}.zip"
+          Copy-Item README.md "publish/win-x64/README.md" -ErrorAction SilentlyContinue
+          Compress-Archive -Path "publish/win-x64/*" -DestinationPath "Qingyao-win-x64.zip"
 
       - name: 上传产物
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: Qingyao-${{ matrix.rid }}.zip
+          path: Qingyao-*.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -140,5 +149,6 @@ jobs:
           body: |
             Qingyao（青瑶）启动器 —— Avalonia 版
 
-            - macOS：解压 `Qingyao-osx-arm64.zip` 得到 `Qingyao.app`（首次打开若提示来源不明，右键 → 打开）
+            - macOS（Apple 芯片）：解压 `Qingyao-osx-arm64.zip` 得到 `Qingyao.app`（首次打开若提示来源不明，右键 → 打开）
+            - macOS（Intel）：解压 `Qingyao-osx-x64.zip`，同样得到 `Qingyao.app`
             - Windows：解压 `Qingyao-win-x64.zip`，双击 `Qingyao.exe`
