@@ -129,6 +129,8 @@ public sealed class LocalVersion
     public string JsonPath { get; init; } = "";
     public string Dir { get; init; } = "";
     public bool HasClientJar { get; init; }
+    /// <summary>加载器种类：none / fabric / forge / neoforge / optifine。图标按它取，跟下载页保持一致。</summary>
+    public string Loader { get; init; } = "none";
     public bool Broken { get; init; }
     public string Note { get; init; } = "";
 }

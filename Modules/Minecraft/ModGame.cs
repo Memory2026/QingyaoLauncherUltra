@@ -32,6 +32,19 @@ public sealed class ModGame
     public DateTime? StartedAt { get; private set; }
     public int? LastExitCode { get; private set; }
 
+    /// <summary>正在运行的游戏进程 PID（设置 · 启动 里的进程优先级要用）。</summary>
+    public int? Pid
+    {
+        get
+        {
+            lock (_gate)
+            {
+                try { return _process?.Id; }
+                catch { return null; }
+            }
+        }
+    }
+
     public void Start(LaunchPlan plan)
     {
         if (IsRunning) throw new InvalidOperationException("游戏已经在运行了。");

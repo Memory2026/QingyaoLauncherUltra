@@ -195,6 +195,83 @@ public sealed class ModVersion
             latest?["snapshot"]?.ToString() ?? "");
     }
 
+    /// <summary>
+    /// 找一个版本真正要用的客户端 jar。Fabric / Forge / NeoForge 这类版本的目录里只有 json、
+    /// 没有自己的 jar，jar 在 inheritsFrom 指向的父版本目录里（json 写了 jar 字段时按它取）。
+    /// 找不到返回 null。
+    /// </summary>
+    public static string? ResolveClientJar(string gameRoot, string versionId)
+    {
+        var (versionsDir, _, _, _) = Dirs(gameRoot);
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var current = versionId;
+        for (var guard = 0; guard < 8; guard++)
+        {
+            if (string.IsNullOrWhiteSpace(current) || !visited.Add(current)) break;
+            var dir = Path.Combine(versionsDir, current);
+            if (!Directory.Exists(dir)) break;
+
+            var jsonPath = Path.Combine(dir, current + ".json");
+            if (!File.Exists(jsonPath))
+                jsonPath = Directory.GetFiles(dir, "*.json").FirstOrDefault() ?? "";
+            if (jsonPath.Length == 0) break;
+
+            string? declaredJar = null;
+            string? parent = null;
+            try
+            {
+                var node = JsonNode.Parse(File.ReadAllText(jsonPath)) as JsonObject;
+                declaredJar = node?["jar"]?.ToString();
+                parent = node?["inheritsFrom"]?.ToString();
+            }
+            catch
+            {
+                // json 坏了就只按目录名找
+            }
+
+            // 1) json 的 jar 字段（可以是别的版本名，也可以是本目录里的自定义名）
+            if (!string.IsNullOrWhiteSpace(declaredJar))
+            {
+                var byDeclared = Path.Combine(versionsDir, declaredJar!, declaredJar + ".jar");
+                if (File.Exists(byDeclared)) return byDeclared;
+                var sameDir = Path.Combine(dir, declaredJar + ".jar");
+                if (File.Exists(sameDir)) return sameDir;
+            }
+
+            // 2) 本目录里与 json 同名 / 与版本同名的 jar
+            var stem = Path.GetFileNameWithoutExtension(jsonPath);
+            var byStem = Path.Combine(dir, stem + ".jar");
+            if (File.Exists(byStem)) return byStem;
+            var byId = Path.Combine(versionsDir, current, current + ".jar");
+            if (File.Exists(byId)) return byId;
+
+            // 3) 继续往上：先父版本，再 jar 字段指的版本
+            current = !string.IsNullOrWhiteSpace(parent) ? parent! : declaredJar ?? "";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 从版本 json 推断加载器种类（none / fabric / forge / neoforge / optifine / quilt）。
+    /// 先看 libraries 里的 groupId，判不出来再看版本名。
+    /// </summary>
+    public static string DetectLoader(string jsonText, string id)
+    {
+        var text = jsonText.ToLowerInvariant();
+        if (text.Contains("net.neoforged") || text.Contains("neoforge")) return "neoforge";
+        if (text.Contains("net.fabricmc") || text.Contains("fabric-loader") || text.Contains("quiltmc")) return "fabric";
+        if (text.Contains("net.minecraftforge") || text.Contains("minecraftforge")) return "forge";
+        if (text.Contains("optifine")) return "optifine";
+
+        var name = id.ToLowerInvariant();
+        if (name.Contains("neoforge")) return "neoforge";
+        if (name.Contains("fabric") || name.Contains("quilt")) return "fabric";
+        if (name.Contains("forge")) return "forge";
+        if (name.Contains("optifine")) return "optifine";
+        return "none";
+    }
+
     public IReadOnlyList<LocalVersion> GetLocalVersions(string gameRoot)
     {
         var (versionsDir, _, _, _) = Dirs(gameRoot);
@@ -223,9 +300,11 @@ public sealed class ModVersion
             var type = "release";
             var note = "";
             var broken = false;
+            var jsonText = "";
             try
             {
-                var node = JsonNode.Parse(File.ReadAllText(jsonPath)) as JsonObject;
+                jsonText = File.ReadAllText(jsonPath);
+                var node = JsonNode.Parse(jsonText) as JsonObject;
                 type = node?["type"]?.ToString() ?? "custom";
                 if (node?["inheritsFrom"]?.ToString() is { Length: > 0 } parent)
                 {
@@ -244,9 +323,9 @@ public sealed class ModVersion
                 note = "版本 json 解析失败";
             }
 
-            var jarName = Path.GetFileNameWithoutExtension(jsonPath);
-            var jarPath = Path.Combine(dir, jarName + ".jar");
-            var hasJar = File.Exists(jarPath) || File.Exists(Path.Combine(dir, id + ".jar"));
+            // 继承版本（Fabric/Forge/NeoForge）自己目录里没有 jar，jar 在父版本目录里，
+            // 所以这里按继承链找，别只看实例目录。
+            var hasJar = ResolveClientJar(gameRoot, id) is not null;
             list.Add(new LocalVersion
             {
                 Id = id,
@@ -256,6 +335,7 @@ public sealed class ModVersion
                 HasClientJar = hasJar,
                 Broken = broken,
                 Note = note,
+                Loader = DetectLoader(jsonText, id),
             });
         }
 
@@ -351,16 +431,24 @@ public sealed class ModVersion
         if (node["minecraftArguments"]?.ToString() is { Length: > 0 } legacy) detail.LegacyArguments = legacy;
         if (node["arguments"] is JsonObject args)
         {
-            if (args["game"] is JsonArray game)
+            // 官方启动器的继承规则是「追加」而不是「替换」：Fabric / Forge 的 json 里
+            // arguments.jvm 只有自己的 -D 参数（比如 -DFabricMcEmu=），父版本的
+            // -cp ${classpath} 必须留下来，否则主类直接 ClassNotFound。
+            void Merge(JsonArray source, JsonArray target)
             {
-                detail.GameArguments.Clear();
-                foreach (var item in game) detail.GameArguments.Add(item?.DeepClone());
+                var seen = target.OfType<JsonValue>()
+                    .Where(v => v.TryGetValue<string>(out _))
+                    .Select(v => v.ToString())
+                    .ToHashSet(StringComparer.Ordinal);
+                foreach (var item in source.ToList())
+                {
+                    if (item is JsonValue val && val.TryGetValue<string>(out var s) && !seen.Add(s)) continue;
+                    target.Add(item?.DeepClone());
+                }
             }
-            if (args["jvm"] is JsonArray jvm)
-            {
-                detail.JvmArguments.Clear();
-                foreach (var item in jvm) detail.JvmArguments.Add(item?.DeepClone());
-            }
+
+            if (args["game"] is JsonArray game) Merge(game, detail.GameArguments);
+            if (args["jvm"] is JsonArray jvm) Merge(jvm, detail.JvmArguments);
         }
 
         // 库：子版本的优先，父版本的同类去重后追加

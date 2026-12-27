@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
@@ -33,6 +35,7 @@ public partial class WinMain : Window
         public required Button Button { get; init; }
         public required Border Underline { get; init; }
         public required Func<Control> Factory { get; init; }
+        public required TextBlock Label { get; init; }
         public Control? Page { get; set; }
     }
 
@@ -62,18 +65,49 @@ public partial class WinMain : Window
         ModInstance.EnsureCurrent(_services.Config);
 
         var navBar = this.FindControl<StackPanel>("NavBar")!;
-        var brandBox = this.FindControl<StackPanel>("BrandBox")!;
-        var rightBox = this.FindControl<TextBlock>("HeaderStatus")?.Parent as Control;
 
-        // macOS 的交通灯按钮画在窗口左上，留出空位；Windows 的原生按钮在右上
-        brandBox.Margin = new Thickness(OperatingSystem.IsMacOS() ? 82 : 16, 0, 0, 0);
-        if (OperatingSystem.IsWindows() && rightBox is not null)
-            rightBox.Margin = new Thickness(0, 0, 140, 0);
+        // 界面词条：先读 Languages/<语言>.json，导航和工具页都从这里取字
+        ModLang.Init();
+        ModLangAuto.Install();
 
-        AddNav(navBar, "home", "首页 / 启动", () => new PageLaunchHome());
-        AddNav(navBar, "versions", "游戏版本下载", () => new PageDownloadVersion());
-        AddNav(navBar, "music", "音乐", () => new PageOtherPlaceholder("音乐", "背景音乐页面还没有迁移到 Avalonia 版本。"));
-        AddNav(navBar, "settings", "设置", () => new PageSetup());
+        AddNav(navBar, "home", ModLang.T("nav.home"), () => new PageLaunchHome());
+        AddNav(navBar, "versions", ModLang.T("nav.versions"), () => new PageDownloadVersion());
+        AddNav(navBar, "settings", ModLang.T("nav.settings"), () => new PageSetup());
+        AddNav(navBar, "tools", ModLang.T("nav.tools"), () => new PageTools());
+
+        // 换语言：导航立刻换字，当前页重建（侧栏词条也跟着换）
+        ModLang.Changed += () => Dispatcher.UIThread.Post(() =>
+        {
+            foreach (var (key, item) in _nav)
+            {
+                var label = key switch
+                {
+                    "home" => "nav.home",
+                    "versions" => "nav.versions",
+                    "settings" => "nav.settings",
+                    _ => "nav.tools",
+                };
+                item.Label.Text = ModLang.T(label);
+            }
+
+            // 先把各页缓存全丢掉：不然切到别处还是上一门语言画出来的旧实例
+            foreach (var item in _nav.Values) item.Page = null;
+
+            // 当前页整个重建，侧栏与卡片标题才会换成新语言
+            if (_nav.TryGetValue(_current, out var current))
+            {
+                current.Page = current.Factory();
+                var host = this.FindControl<ContentControl>("PageHost");
+                if (host is not null) host.Content = current.Page;
+                if (current.Page is IRefreshablePage refreshable) refreshable.OnShown();
+            }
+        });
+
+        // 设置 · 启动 里的「启动器可见性」：游戏起来后最小化或隐藏自己
+        ModLaunchBehavior.Started += mode => Dispatcher.UIThread.Post(() =>
+        {
+            if (mode == "minimize" || mode == "hide") WindowState = WindowState.Minimized;
+        });
 
         Navigate("home");
 
@@ -97,11 +131,16 @@ public partial class WinMain : Window
         _services.Game.Exited += code =>
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                SetHeaderStatus(code == 0 ? "游戏已退出" : $"游戏已退出（退出码 {code}）"));
+            {
+                SetHeaderStatus(code == 0 ? "游戏已退出" : $"游戏已退出（退出码 {code}）");
+                if (code == 0) ModNotify.Info("游戏已退出", "");
+                else ModNotify.Warning($"游戏异常退出（退出码 {code}）", "详情见实例 logs/latest.log");
+            });
         };
         ModTheme.ThemeChanged += _ => Dispatcher.UIThread.Post(ApplyNavColors);
 
         SetupDropTarget();
+        SetupDownloadUi();
 
         // 从命令行 / 拖到程序图标上启动时，直接进识别流程
         if (!string.IsNullOrWhiteSpace(Program.StartupPackPath))
@@ -132,31 +171,42 @@ public partial class WinMain : Window
         AddHandler(DragDrop.DropEvent, OnDropEvent);
     }
 
-    private static string? FirstDroppedPath(DragEventArgs e)
+    private static IReadOnlyList<string> DroppedPaths(DragEventArgs e)
     {
         try
         {
             return e.DataTransfer?.TryGetFiles()?
                 .Select(item => item.TryGetLocalPath())
-                .FirstOrDefault(path => !string.IsNullOrWhiteSpace(path));
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Select(path => path!)
+                .ToArray() ?? Array.Empty<string>();
         }
         catch
         {
-            return null;
+            return Array.Empty<string>();
         }
+    }
+
+    /// <summary>拖进窗口的东西能不能接：压缩包 / 模组 / 世界 / 文件夹。</summary>
+    private static bool DropSupported(string path)
+    {
+        if (Directory.Exists(path)) return true;
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        return ext is ".zip" or ".mrpack" or ".rar" or ".jar" or ".litemod" or ".mcworld";
     }
 
     private void OnDragOverEvent(object? sender, DragEventArgs e)
     {
-        var path = FirstDroppedPath(e);
-        if (string.IsNullOrWhiteSpace(path))
+        var paths = DroppedPaths(e);
+        if (paths.Count == 0)
         {
             e.DragEffects = DragDropEffects.None;
             return;
         }
 
-        var ext = Path.GetExtension(path).ToLowerInvariant();
-        var supported = ext is ".zip" or ".mrpack" or ".jar" || Directory.Exists(path);
+        var first = paths[0];
+        var ext = Path.GetExtension(first).ToLowerInvariant();
+        var supported = paths.All(DropSupported);
         e.DragEffects = supported ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
 
@@ -165,14 +215,15 @@ public partial class WinMain : Window
         if (title is not null)
             title.Text = ext switch
             {
-                ".jar" => "松开就把这个模组装进 mods",
-                ".zip" or ".mrpack" => "松开就装这个整合包",
-                _ => Directory.Exists(path) ? "松开就装这个文件夹里的整合包" : "这个文件不认识",
+                ".jar" or ".litemod" => paths.Count > 1 ? $"松开把这 {paths.Count} 个模组都装进 mods" : "松开就把这个模组装进 mods",
+                ".zip" or ".mrpack" or ".rar" or ".mcworld" =>
+                    "松开先认一下：整合包 / 资源包 / 数据包 / 光影 / 世界 / 实例",
+                _ => Directory.Exists(first) ? "松开就装这个文件夹" : "这个文件不认识",
             };
         if (sub is not null)
             sub.Text = supported
-                ? Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar))
-                : $"只认识整合包压缩文件（.zip / .mrpack）和单个模组（.jar）：{Path.GetFileName(path)}";
+                ? (paths.Count > 1 ? $"{paths.Count} 个文件" : Path.GetFileName(first.TrimEnd(Path.DirectorySeparatorChar)))
+                : $"只认识压缩包、.jar 模组和文件夹：{Path.GetFileName(first)}";
 
         this.FindControl<Border>("DropHint")!.IsVisible = true;
     }
@@ -187,34 +238,89 @@ public partial class WinMain : Window
         e.Handled = true;
         this.FindControl<Border>("DropHint")!.IsVisible = false;
 
-        var path = FirstDroppedPath(e);
-        if (!string.IsNullOrWhiteSpace(path)) await HandleDroppedPathAsync(path!);
+        var paths = DroppedPaths(e);
+        if (paths.Count == 0) return;
+
+        // 一次拖一堆模组：直接按顺序装进 mods，不弹卡片（PCL 同款：多文件只允许 jar）
+        if (paths.Count > 1 && paths.All(p => Path.GetExtension(p).ToLowerInvariant() is ".jar" or ".litemod"))
+        {
+            await BatchInstallModsAsync(paths);
+            return;
+        }
+
+        await HandleDroppedPathAsync(paths[0]);
+    }
+
+    private async Task BatchInstallModsAsync(IReadOnlyList<string> paths)
+    {
+        SetHeaderStatus($"正在装 {paths.Count} 个模组…");
+        var ok = 0;
+        string? error = null;
+        foreach (var path in paths)
+        {
+            var info = await ModDrop.InspectAsync(path, ModServices.Shared.Config.GameRoot, ModServices.Shared.Config.SelectedVersion)
+                .ConfigureAwait(true);
+            var result = await ModDrop.InstallAsync(info, ModServices.Shared.Config.SelectedVersion, null, info.Name)
+                .ConfigureAwait(true);
+            if (result.Ok) ok++;
+            else error = result.Message;
+        }
+        SetHeaderStatus(ok == paths.Count ? $"已装 {ok} 个模组" : "部分模组没装进去");
+        if (ok == paths.Count) ModNotify.Success($"已装 {ok} 个模组", "都在当前版本的 mods 里了");
+        else ModNotify.Warning($"{ok}/{paths.Count} 个模组装进去了", error ?? "");
     }
 
     /// <summary>识别 + 弹出确认卡片。拖拽、命令行走的都是这一条。</summary>
     public async Task HandleDroppedPathAsync(string path)
     {
         SetHeaderStatus("正在识别…");
-        ModPackInfo pack;
+        DropInfo info;
         try
         {
-            pack = await Task.Run(() => ModPack.InspectAsync(path)).ConfigureAwait(true);
+            var cfg = ModServices.Shared.Config;
+            info = await ModDrop.InspectAsync(path, cfg.GameRoot, cfg.SelectedVersion).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            pack = ModPackInfo.Fail(ex.Message);
+            info = DropInfo.Fail(ex.Message, path);
         }
 
-        SetHeaderStatus(pack.Ok ? $"{pack.SourceLabel}已识别" : "没能识别这个文件");
+        SetHeaderStatus(info.Ok ? $"识别到{info.KindLabel}" : "没能识别这个文件");
 
-        var page = new PageModPackDrop(pack);
-        page.Finished += result =>
+        if (!info.Ok)
         {
-            SetHeaderStatus(result.Ok ? "整合包装好了" : "安装失败");
-            if (result.Ok && _nav.TryGetValue("home", out var home) && home.Page is IRefreshablePage refreshable)
-                refreshable.OnShown();
+            ModNotify.Error("没能识别这个文件", info.Message);
+            ShowBuiltinModal(new PageDropInstall(info));
+            return;
+        }
+
+        // 整合包 / 模组走原来那张卡（要填实例名、要下几百个文件）
+        if ((info.Kind is DropKind.Modpack or DropKind.Mod) && info.Pack is not null)
+        {
+            var page = new PageModPackDrop(info.Pack);
+            page.Finished += result =>
+            {
+                SetHeaderStatus(result.Ok ? "整合包装好了" : "安装失败");
+                RefreshHome();
+            };
+            ShowBuiltinModal(page);
+            return;
+        }
+
+        var card = new PageDropInstall(info);
+        card.Finished += result =>
+        {
+            SetHeaderStatus(result.Ok ? $"{info.KindLabel}装好了" : "装入失败");
+            if (result.Ok) RefreshHome();
         };
-        ShowBuiltinModal(page);
+        ShowBuiltinModal(card);
+    }
+
+    /// <summary>装完东西后让主页重新拉一遍实例 / 存档列表。</summary>
+    private void RefreshHome()
+    {
+        if (_nav.TryGetValue("home", out var home) && home.Page is IRefreshablePage refreshable)
+            refreshable.OnShown();
     }
 
     private void AddNav(StackPanel host, string key, string label, Func<Control> factory)
@@ -269,7 +375,7 @@ public partial class WinMain : Window
             },
         };
 
-        var item = new NavItem { Button = button, Underline = underline, Factory = factory };
+        var item = new NavItem { Button = button, Underline = underline, Factory = factory, Label = text };
         _nav[key] = item;
         button.Click += (_, _) =>
         {
@@ -280,31 +386,51 @@ public partial class WinMain : Window
         host.Children.Add(button);
     }
 
-    /// <summary>切页时做一次淡入 + 轻微上浮，让页面切换不再“硬切”。</summary>
-    private static async void AnimatePageIn(Control? page)
+    /// <summary>
+    /// 切页时淡入 + 轻微上浮。改成用 Avalonia 自己的 Transition 跑，交给渲染帧驱动，
+    /// 比之前手写的 Task.Delay 循环稳（不再掉帧、不会和滚动抢同一个线程）。
+    /// </summary>
+    private static void AnimatePageIn(Control? page)
     {
         if (page is null) return;
-        try
+
+        var shift = new TranslateTransform(0, 12)
         {
-            var transform = new TranslateTransform(0, 10);
-            page.RenderTransform = transform;
-            page.Opacity = 0;
-            const int steps = 12;
-            for (var i = 1; i <= steps; i++)
+            Transitions = new Transitions
             {
-                var t = i / (double)steps;
-                var eased = 1 - Math.Pow(1 - t, 3);
-                page.Opacity = eased;
-                transform.Y = 10 * (1 - eased);
-                await Task.Delay(14);
-            }
-            page.Opacity = 1;
-            transform.Y = 0;
-        }
-        catch
+                new DoubleTransition
+                {
+                    Property = TranslateTransform.YProperty,
+                    Duration = TimeSpan.FromMilliseconds(260),
+                    Easing = new CubicEaseOut(),
+                },
+            },
+        };
+
+        page.Opacity = 0;
+        page.RenderTransform = shift;
+        page.Transitions = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(190),
+                Easing = new CubicEaseOut(),
+            },
+        };
+
+        Dispatcher.UIThread.Post(() =>
         {
             page.Opacity = 1;
-        }
+            shift.Y = 0;
+        }, DispatcherPriority.Render);
+
+        // 兜底：万一这一帧没跑起来（窗口最小化之类），半秒后也要保证页面是可见的
+        DispatcherTimer.RunOnce(() =>
+        {
+            page.Opacity = 1;
+            shift.Y = 0;
+        }, TimeSpan.FromMilliseconds(420));
     }
 
     public void Navigate(string key)
@@ -324,11 +450,13 @@ public partial class WinMain : Window
         ApplyNavColors();
 
         _fullPageBack = null;
+        _tasksPage = null;
         item.Page ??= item.Factory();
         var host = this.FindControl<ContentControl>("PageHost")!;
         host.Content = item.Page;
         AnimatePageIn(item.Page);
         if (item.Page is IRefreshablePage refreshable) refreshable.OnShown();
+        RefreshDownloadFab();
     }
 
     // ---------- 内置登录对话框（PCL 的做法：小卡片压在窗口里，不是独立窗口也不是整页） ----------
@@ -352,7 +480,11 @@ public partial class WinMain : Window
 
             if (_nav.TryGetValue("home", out var home) && home.Page is PageLaunchHome homePage)
                 homePage.ReportLogin(account, page.ErrorMessage, account is null);
-            if (account is not null) SetHeaderStatus("正版登录成功");
+            if (account is not null)
+            {
+                SetHeaderStatus("正版登录成功");
+                ModNotify.Success($"正版登录成功：{account.Name}", "账户已就绪");
+            }
         };
 
         page.Start();
@@ -390,35 +522,49 @@ public partial class WinMain : Window
         layer.Background = new SolidColorBrush(Color.Parse(dim ? "#33000000" : "#00000000"));
         layer.IsVisible = true;
 
-        // 入场动画：轻微放大 + 淡入，衔接主窗口的过渡节奏
-        var scale = new ScaleTransform(0.985, 0.985);
+        // 入场动画：轻微放大 + 淡入，同样是 Transition 驱动，跟页面切换同一套节奏
+        var scale = new ScaleTransform(0.965, 0.965)
+        {
+            Transitions = new Transitions
+            {
+                new DoubleTransition
+                {
+                    Property = ScaleTransform.ScaleXProperty,
+                    Duration = TimeSpan.FromMilliseconds(230),
+                    Easing = new CubicEaseOut(),
+                },
+                new DoubleTransition
+                {
+                    Property = ScaleTransform.ScaleYProperty,
+                    Duration = TimeSpan.FromMilliseconds(230),
+                    Easing = new CubicEaseOut(),
+                },
+            },
+        };
+        page.Opacity = 0;
         page.RenderTransform = scale;
         page.RenderTransformOrigin = RelativePoint.Center;
-        page.Opacity = 0;
-        AnimateModalIn(page, scale);
-        Dispatcher.UIThread.Post(() => page.Focus(), DispatcherPriority.Input);
-    }
-
-    private static async void AnimateModalIn(Control page, ScaleTransform scale)
-    {
-        try
+        page.Transitions = new Transitions
         {
-            const int steps = 10;
-            for (var i = 1; i <= steps; i++)
+            new DoubleTransition
             {
-                var t = i / (double)steps;
-                var eased = 1 - Math.Pow(1 - t, 3);
-                page.Opacity = eased;
-                scale.ScaleX = scale.ScaleY = 0.985 + 0.015 * eased;
-                await Task.Delay(12);
-            }
+                Property = OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(180),
+                Easing = new CubicEaseOut(),
+            },
+        };
+
+        Dispatcher.UIThread.Post(() =>
+        {
             page.Opacity = 1;
             scale.ScaleX = scale.ScaleY = 1;
-        }
-        catch
+        }, DispatcherPriority.Render);
+        DispatcherTimer.RunOnce(() =>
         {
             page.Opacity = 1;
-        }
+            scale.ScaleX = scale.ScaleY = 1;
+        }, TimeSpan.FromMilliseconds(420));
+        Dispatcher.UIThread.Post(() => page.Focus(), DispatcherPriority.Input);
     }
 
     /// <summary>收起内置浮出层。</summary>
@@ -458,6 +604,268 @@ public partial class WinMain : Window
     {
         var block = this.FindControl<TextBlock>("HeaderStatus");
         if (block is not null) block.Text = text;
+    }
+    // ---------- 右下角：下载入口（有任务才出现）+ 任务管理整页 ----------
+
+    private bool _refreshPending;
+    private PageDownloadTasks? _tasksPage;
+
+    private void SetupDownloadUi()
+    {
+        var fab = this.FindControl<Button>("DownloadFab");
+        if (fab is not null) fab.Click += (_, _) => OpenTasksPage();
+
+        ModDownloads.Changed += ScheduleDownloadRefresh;
+        ModNotify.Posted += item => Dispatcher.UIThread.Post(() => ShowToast(item));
+
+        // 速度、剩余文件这些按时间算的数字，每秒兜一次底
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) => RefreshDownloadFab();
+        timer.Start();
+
+        RefreshDownloadFab();
+    }
+
+    private void ScheduleDownloadRefresh()
+    {
+        if (_refreshPending) return;
+        _refreshPending = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _refreshPending = false;
+            RefreshDownloadFab();
+        }, DispatcherPriority.Background);
+    }
+
+    /// <summary>圆按钮只在真有下载任务时出现；外圈那道弧是进行中任务的平均进度。</summary>
+    private void RefreshDownloadFab()
+    {
+        var fab = this.FindControl<Button>("DownloadFab");
+        if (fab is null) return;
+
+        // 已经站在任务管理页里就不必再显示入口
+        fab.IsVisible = ModDownloads.Any && _tasksPage is null;
+        UpdateFabRing(ModDownloads.HasRunning, ModDownloads.AverageFraction);
+    }
+
+    /// <summary>点圆按钮 → 整页切到「任务管理」（PCL 也是这样，不弹小面板、不另开窗口）。</summary>
+    public void OpenTasksPage()
+    {
+        if (_tasksPage is not null) return;
+        var page = new PageDownloadTasks();
+        _tasksPage = page;
+        page.BackRequested += CloseTasksPage;
+        ShowFullPage(page);
+        RefreshDownloadFab();
+    }
+
+    public void CloseTasksPage()
+    {
+        if (_tasksPage is null) return;
+        var page = _tasksPage;
+        _tasksPage = null;
+        page.BackRequested -= CloseTasksPage;
+        CloseFullPage();
+        RefreshDownloadFab();
+    }
+
+    private void UpdateFabRing(bool visible, double fraction)
+    {
+        var track = this.FindControl<Avalonia.Controls.Shapes.Path>("DownloadRingTrack");
+        var value = this.FindControl<Avalonia.Controls.Shapes.Path>("DownloadRingValue");
+        if (track is null || value is null) return;
+        track.IsVisible = visible;
+        value.IsVisible = visible;
+        if (!visible) return;
+
+        const double cx = 25, cy = 25, r = 22.4;
+        track.Data = ArcGeometry(cx, cy, r, 1);
+        value.Data = ArcGeometry(cx, cy, r, Math.Clamp(fraction, 0, 1));
+    }
+
+    /// <summary>画一段从 12 点方向顺时针的圆弧（0..1）。</summary>
+    private static Geometry ArcGeometry(double cx, double cy, double r, double fraction)
+    {
+        fraction = Math.Clamp(fraction, 0, 1);
+        if (fraction <= 0.0005) return Geometry.Parse("M0 0");
+        if (fraction >= 0.9995)
+            return Geometry.Parse(FormattableString.Invariant(
+                $"M{cx},{cy - r} A{r},{r} 0 1 1 {cx},{cy + r} A{r},{r} 0 1 1 {cx},{cy - r}"));
+        var angle = fraction * Math.PI * 2 - Math.PI / 2;
+        var x = cx + r * Math.Cos(angle);
+        var y = cy + r * Math.Sin(angle);
+        var large = fraction > 0.5 ? 1 : 0;
+        return Geometry.Parse(FormattableString.Invariant(
+            $"M{cx},{cy - r} A{r},{r} 0 {large} 1 {x:0.###},{y:0.###}"));
+    }
+
+    // ---------- 右下角通知（PCL CE 的样式：白卡 + 勾 + 底部倒计时条） ----------
+
+    private void ShowToast(NotifyItem item)
+    {
+        var host = this.FindControl<StackPanel>("ToastHost");
+        if (host is null) return;
+
+        var (color, glyph) = item.Kind switch
+        {
+            NotifyKind.Success => ("#22C55E", ModGlyph.CheckCircle),
+            NotifyKind.Warning => ("#F59E0B", ModGlyph.AlertTriangle),
+            NotifyKind.Error => ("#EF4444", ModGlyph.AlertTriangle),
+            _ => ("#1668E3", ModGlyph.InfoCircle),
+        };
+        var accent = new SolidColorBrush(Color.Parse(color));
+
+        const double cardWidth = 322;
+        var barFill = new Border
+        {
+            Height = 3.5,
+            Width = cardWidth,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Background = accent,
+        };
+
+        var texts = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        texts.Children.Add(new TextBlock
+        {
+            Text = item.Title,
+            FontSize = 13,
+            Foreground = new SolidColorBrush(Color.Parse("#1F2328")),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+        });
+        if (!string.IsNullOrWhiteSpace(item.Detail))
+            texts.Children.Add(new TextBlock
+            {
+                Text = item.Detail,
+                FontSize = 11,
+                Foreground = new SolidColorBrush(Color.Parse("#7C848F")),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 1,
+            });
+
+        var closeButton = new Button
+        {
+            Width = 24,
+            Height = 24,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            VerticalAlignment = VerticalAlignment.Center,
+            Content = ModGlyph.Icon(ModGlyph.Close, 11,
+                new SolidColorBrush(Color.Parse("#9AA0A8")), 2.4),
+        };
+
+        var row = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            ColumnSpacing = 10,
+            Height = string.IsNullOrWhiteSpace(item.Detail) ? 52 : 58,
+            Margin = new Thickness(14, 0, 8, 0),
+        };
+        var iconView = ModGlyph.Icon(glyph, 21, accent, 2.1);
+        Grid.SetColumn(texts, 1);
+        Grid.SetColumn(closeButton, 2);
+        row.Children.Add(iconView);
+        row.Children.Add(texts);
+        row.Children.Add(closeButton);
+
+        var body = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        body.Children.Add(row);
+        Grid.SetRow(barFill, 1);
+        body.Children.Add(barFill);
+
+        var card = new Border
+        {
+            Width = cardWidth,
+            CornerRadius = new CornerRadius(10),
+            Background = Brushes.White,
+            BorderBrush = new SolidColorBrush(Color.Parse("#14000000")),
+            BorderThickness = new Thickness(1),
+            BoxShadow = BoxShadows.Parse("0 10 26 0 #22000000"),
+            ClipToBounds = true,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Child = body,
+        };
+
+        host.Children.Add(card);
+
+        var closed = false;
+        void Close()
+        {
+            if (closed) return;
+            closed = true;
+            _ = FadeOutAndRemoveAsync(card, host);
+        }
+
+        closeButton.Click += (_, _) => Close();
+
+        // 入场：从下方 8px 滑上来
+        card.Opacity = 0;
+        var shift = new TranslateTransform(0, 8);
+        card.RenderTransform = shift;
+        _ = AnimateToastIn(card, shift);
+
+        _ = CountDownAsync(cardWidth, barFill, Close);
+    }
+
+    private static async Task AnimateToastIn(Control card, TranslateTransform shift)
+    {
+        try
+        {
+            const int steps = 8;
+            for (var i = 1; i <= steps; i++)
+            {
+                var t = i / (double)steps;
+                var eased = 1 - Math.Pow(1 - t, 3);
+                card.Opacity = eased;
+                shift.Y = 8 * (1 - eased);
+                await Task.Delay(14);
+            }
+            card.Opacity = 1;
+            shift.Y = 0;
+        }
+        catch
+        {
+            card.Opacity = 1;
+        }
+    }
+
+    private static async Task CountDownAsync(double width, Border bar, Action done)
+    {
+        const int totalMs = 3600;
+        const int stepMs = 30;
+        var steps = totalMs / stepMs;
+        try
+        {
+            for (var i = steps; i >= 0; i--)
+            {
+                bar.Width = width * i / steps;
+                await Task.Delay(stepMs);
+            }
+        }
+        catch
+        {
+            // 窗口关了之类的，直接结束
+        }
+        done();
+    }
+
+    private static async Task FadeOutAndRemoveAsync(Control card, StackPanel host)
+    {
+        try
+        {
+            for (var i = 1; i <= 7; i++)
+            {
+                card.Opacity = 1 - i / 8.0;
+                await Task.Delay(16);
+            }
+        }
+        catch
+        {
+            // 忽略
+        }
+        host.Children.Remove(card);
     }
 
     private void OnTitleBarPressed(object? sender, PointerPressedEventArgs e)

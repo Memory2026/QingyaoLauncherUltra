@@ -305,12 +305,10 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
                 case "export": BuildExport(host); break;
                 case "saves": BuildSaves(host); break;
                 case "screenshots": BuildScreenshots(host); break;
-                case "mods": BuildMods(host); break;
-                case "resourcepacks": BuildFileList(host, "资源包", "resourcepacks", null, "这里还没有资源包。"); break;
-                case "shaderpacks": BuildFileList(host, "光影包", "shaderpacks", null, "这里还没有光影包。"); break;
-                case "schematics":
-                    BuildFileList(host, "投影原图", "schematics", new[] { ".litematic", ".schematic", ".nbt" }, "这里还没有投影文件。");
-                    break;
+                case "mods": BuildResourcePage(host, ResKind.Mods); break;
+                case "resourcepacks": BuildResourcePage(host, ResKind.Packs); break;
+                case "shaderpacks": BuildResourcePage(host, ResKind.Shaders); break;
+                case "schematics": BuildResourcePage(host, ResKind.Schematics); break;
                 case "servers": BuildServers(host); break;
             }
         }
@@ -524,7 +522,19 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
         titleStack.Children.Add(Label(sub, 12));
         head.Children.Add(titleStack);
 
-        var icon = ModIcons.Make(ModIcons.BlockFor(type), 34, true);
+        // 头部图标跟实例列表、下载页同一套映射：有加载器显示加载器标志
+        var loaderKind = "none";
+        try
+        {
+            if (File.Exists(json))
+                loaderKind = ModVersion.DetectLoader(File.ReadAllText(json), _versionId);
+        }
+        catch
+        {
+            // ignore
+        }
+
+        var icon = ModIcons.Make(ModIcons.InstanceHeroFor(loaderKind, type), 34, true);
         Grid.SetColumn(icon, 1);
         head.Children.Add(icon);
 
@@ -970,298 +980,6 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
         }
     }
 
-    // ─────────────────────────── 存档 ───────────────────────────
-
-    private void BuildSaves(StackPanel host)
-    {
-        var savesDir = System.IO.Path.Combine(InstanceDir(), "saves");
-        Directory.CreateDirectory(savesDir);
-        var dirs = Directory.GetDirectories(savesDir)
-            .Select(d => new DirectoryInfo(d))
-            .OrderByDescending(d => d.LastWriteTime)
-            .ToList();
-
-        host.Children.Add(Card("快捷操作", new Control[]
-        {
-            ButtonRow(
-                FlatButton("打开存档文件夹", () => OpenFolder(savesDir)),
-                FlatButton("刷新", Reload)),
-            Label($"存档列表（{dirs.Count}）", 12, TextDark),
-        }));
-
-        var rows = new List<Control>();
-        if (dirs.Count == 0) rows.Add(Label("这个实例还没有存档。", 12));
-        foreach (var dir in dirs)
-        {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            var stack = new StackPanel { Spacing = 2 };
-            stack.Children.Add(Label(dir.Name, 12.8, TextDark));
-            stack.Children.Add(Label($"最后修改：{TimeText(dir.LastWriteTime)}", 11.3));
-            row.Children.Add(stack);
-            var open = FlatButton("打开", () => OpenFolder(dir.FullName));
-            Grid.SetColumn(open, 1);
-            row.Children.Add(open);
-            rows.Add(new Border
-            {
-                Padding = new Thickness(8, 6, 8, 6),
-                CornerRadius = new CornerRadius(7),
-                Background = new SolidColorBrush(Color.Parse("#FFFFFF")),
-                BorderBrush = new SolidColorBrush(LineSoft),
-                BorderThickness = new Thickness(0, 0, 0, 1),
-                Child = row,
-            });
-        }
-        host.Children.Add(Card("存档列表", rows));
-    }
-
-    // ─────────────────────────── 截图 ───────────────────────────
-
-    private void BuildScreenshots(StackPanel host)
-    {
-        var dir = System.IO.Path.Combine(InstanceDir(), "screenshots");
-        Directory.CreateDirectory(dir);
-        var files = Directory.GetFiles(dir)
-            .Where(f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(File.GetLastWriteTime)
-            .ToList();
-
-        host.Children.Add(Card("快捷操作", new Control[]
-        {
-            ButtonRow(
-                FlatButton("打开截图文件夹", () => OpenFolder(dir)),
-                FlatButton("刷新", Reload)),
-            Label($"共 {files.Count} 张截图", 12, TextDark),
-        }));
-
-        var grid = new WrapPanel { Orientation = Orientation.Horizontal };
-        if (files.Count == 0)
-        {
-            grid.Children.Add(Label("这个实例还没有截图。", 12));
-        }
-        foreach (var file in files)
-        {
-            var thumb = new Border
-            {
-                Width = 210,
-                Margin = new Thickness(0, 0, 10, 10),
-                CornerRadius = new CornerRadius(8),
-                Background = Brushes.White,
-                BorderBrush = new SolidColorBrush(LineSoft),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(6),
-                Cursor = new Cursor(StandardCursorType.Hand),
-                Child = new StackPanel
-                {
-                    Spacing = 5,
-                    Children =
-                    {
-                        LoadThumb(file, 198, 118),
-                        Label(System.IO.Path.GetFileName(file), 11.2),
-                        Label(TimeText(File.GetLastWriteTime(file)), 10.6),
-                    },
-                },
-            };
-            thumb.Tapped += (_, _) => OpenFolder(file);
-            grid.Children.Add(thumb);
-        }
-        host.Children.Add(Card("截图", new[] { grid }));
-    }
-
-    private static Control LoadThumb(string path, double width, double height)
-    {
-        try
-        {
-            using var stream = File.OpenRead(path);
-            var bitmap = Bitmap.DecodeToWidth(stream, (int)width * 2);
-            return new Image
-            {
-                Source = bitmap,
-                Width = width,
-                Height = height,
-                Stretch = Stretch.UniformToFill,
-            };
-        }
-        catch
-        {
-            return new Border
-            {
-                Width = width,
-                Height = height,
-                Background = new SolidColorBrush(Color.Parse("#F6F6F7")),
-                Child = Label("无法预览", 11),
-            };
-        }
-    }
-
-    // ─────────────────────────── 模组 ───────────────────────────
-
-    private void BuildMods(StackPanel host)
-    {
-        var dir = System.IO.Path.Combine(InstanceDir(), "mods");
-        Directory.CreateDirectory(dir);
-        var files = Directory.GetFiles(dir)
-            .Where(f =>
-            {
-                var n = f.ToLowerInvariant();
-                return n.EndsWith(".jar") || n.EndsWith(".jar.disabled");
-            })
-            .OrderBy(f => System.IO.Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        var enabled = files.Count(f => !f.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase));
-
-        host.Children.Add(Card("快捷操作", new Control[]
-        {
-            ButtonRow(
-                FlatButton("打开文件夹", () => OpenFolder(dir)),
-                FlatButton("刷新", Reload)),
-            Label($"共 {files.Count} 个模组，已启用 {enabled} 个。", 12, TextDark),
-        }));
-
-        var rows = new List<Control>();
-        if (files.Count == 0) rows.Add(Label("这个实例还没有安装模组。", 12));
-        foreach (var file in files)
-        {
-            var name = System.IO.Path.GetFileName(file);
-            var isOn = !file.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase);
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
-            var stack = new StackPanel { Spacing = 2 };
-            stack.Children.Add(Label(isOn ? name : name[..^".disabled".Length], 12.6, TextDark));
-            var info = new FileInfo(file);
-            stack.Children.Add(Label($"{(isOn ? "已启用" : "已禁用")} · {SizeText(info.Length)}", 11.2));
-            row.Children.Add(stack);
-
-            var toggle = FlatButton(isOn ? "禁用" : "启用", () =>
-            {
-                try
-                {
-                    if (isOn) File.Move(file, file + ".disabled");
-                    else File.Move(file, file[..^".disabled".Length]);
-                }
-                catch
-                {
-                    // ignore
-                }
-                Reload();
-            });
-            toggle.Margin = new Thickness(6, 0, 6, 0);
-            Grid.SetColumn(toggle, 1);
-            row.Children.Add(toggle);
-
-            var open = FlatButton("打开", () => OpenFolder(dir));
-            Grid.SetColumn(open, 2);
-            row.Children.Add(open);
-
-            rows.Add(new Border
-            {
-                Padding = new Thickness(8, 6, 8, 6),
-                BorderBrush = new SolidColorBrush(LineSoft),
-                BorderThickness = new Thickness(0, 0, 0, 1),
-                Child = row,
-            });
-        }
-        host.Children.Add(Card("模组列表", rows));
-    }
-
-    // ─────────────────────────── 通用文件列表（资源包/光影包/投影原图） ───────────────────────────
-
-    private void BuildFileList(StackPanel host, string title, string subDir, string[]? extensions, string emptyText)
-    {
-        var dir = System.IO.Path.Combine(InstanceDir(), subDir);
-        Directory.CreateDirectory(dir);
-
-        var items = new List<(string Name, long Size, DateTime Time)>();
-        foreach (var file in Directory.GetFiles(dir))
-        {
-            var ext = System.IO.Path.GetExtension(file).ToLowerInvariant();
-            if (extensions is { Length: > 0 } && !extensions.Contains(ext)) continue;
-            if (System.IO.Path.GetFileName(file).StartsWith(".", StringComparison.Ordinal)) continue;
-            var info = new FileInfo(file);
-            items.Add((info.Name, info.Length, info.LastWriteTime));
-        }
-        foreach (var d in Directory.GetDirectories(dir))
-        {
-            var info = new DirectoryInfo(d);
-            var size = 0L;
-            try
-            {
-                size = info.EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
-            }
-            catch
-            {
-                // ignore
-            }
-            items.Add((info.Name + "/", size, info.LastWriteTime));
-        }
-        items = items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
-
-        host.Children.Add(Card("快捷操作", new Control[]
-        {
-            ButtonRow(
-                FlatButton("打开文件夹", () => OpenFolder(dir)),
-                FlatButton("刷新", Reload)),
-            Label($"{title}（{items.Count}）", 12, TextDark),
-        }));
-
-        var rows = new List<Control>();
-        if (items.Count == 0) rows.Add(Label(emptyText, 12));
-        foreach (var item in items)
-        {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            var stack = new StackPanel { Spacing = 2 };
-            stack.Children.Add(Label(item.Name, 12.6, TextDark));
-            stack.Children.Add(Label($"{SizeText(item.Size)} · {TimeText(item.Time)}", 11.2));
-            row.Children.Add(stack);
-            var open = FlatButton("打开", () => OpenFolder(dir));
-            Grid.SetColumn(open, 1);
-            row.Children.Add(open);
-            rows.Add(new Border
-            {
-                Padding = new Thickness(8, 6, 8, 6),
-                BorderBrush = new SolidColorBrush(LineSoft),
-                BorderThickness = new Thickness(0, 0, 0, 1),
-                Child = row,
-            });
-        }
-        host.Children.Add(Card(title + "列表", rows));
-    }
-
-    // ─────────────────────────── 服务器 ───────────────────────────
-
-    private void BuildServers(StackPanel host)
-    {
-        var dat = System.IO.Path.Combine(InstanceDir(), "servers.dat");
-        var servers = MiniNbt.ReadServers(dat);
-
-        host.Children.Add(Card("快捷操作", new Control[]
-        {
-            ButtonRow(
-                FlatButton("打开实例文件夹", () => OpenFolder(InstanceDir())),
-                FlatButton("刷新", Reload)),
-            Label($"服务器列表（{servers.Count}）· 读取自 servers.dat", 12, TextDark),
-        }));
-
-        var rows = new List<Control>();
-        if (!File.Exists(dat))
-            rows.Add(Label("还没有服务器列表（进入游戏添加一个服务器后就会写进 servers.dat）。", 12));
-        else if (servers.Count == 0)
-            rows.Add(Label("servers.dat 里没有解析到服务器。", 12));
-
-        foreach (var (name, ip) in servers)
-        {
-            var stack = new StackPanel { Spacing = 2 };
-            stack.Children.Add(Label(string.IsNullOrWhiteSpace(name) ? ip : name, 12.6, TextDark));
-            stack.Children.Add(Label(ip, 11.2));
-            rows.Add(new Border
-            {
-                Padding = new Thickness(8, 6, 8, 6),
-                BorderBrush = new SolidColorBrush(LineSoft),
-                BorderThickness = new Thickness(0, 0, 0, 1),
-                Child = stack,
-            });
-        }
-        host.Children.Add(Card("服务器列表", rows));
-    }
 }
 
 /// <summary>
@@ -1277,10 +995,9 @@ internal static class MiniNbt
         {
             using var stream = File.OpenRead(path);
             using var reader = new BinaryReader(stream);
-            var rootType = reader.ReadByte();
-            if (rootType != 10) return result;
-            ReadString(reader); // root name
-            ReadCompound(reader, result, 0);
+            if (reader.ReadByte() != 10) return result;   // root 必须是 compound
+            ReadString(reader);                            // root name
+            ReadRoot(reader, result);
         }
         catch
         {
@@ -1289,69 +1006,55 @@ internal static class MiniNbt
         return result;
     }
 
-    private static void ReadCompound(BinaryReader reader, List<(string, string)> servers, int depth)
+    /// <summary>根层遍历：只关心名为 servers 的 compound 列表，其余整段跳过。</summary>
+    private static void ReadRoot(BinaryReader reader, List<(string, string)> servers)
     {
-        if (depth > 12) return;
         while (true)
         {
             var type = reader.ReadByte();
             if (type == 0) return;
             var name = ReadString(reader);
-            switch (type)
+            if (type == 9)
             {
-                case 8: ReadString(reader); break;
-                case 1: reader.ReadByte(); break;
-                case 2: reader.ReadInt16(); break;
-                case 3: reader.ReadInt32(); break;
-                case 4: reader.ReadInt64(); break;
-                case 5: reader.ReadSingle(); break;
-                case 6: reader.ReadDouble(); break;
-                case 7:
-                    var len = reader.ReadInt32();
-                    if (len > 0) reader.ReadBytes(len);
-                    break;
-                case 9:
-                    var itemType = reader.ReadByte();
-                    var count = reader.ReadInt32();
-                    if (itemType == 10)
+                var itemType = reader.ReadByte();
+                var count = reader.ReadInt32();
+                if (itemType == 10 && name == "servers")
+                {
+                    for (var i = 0; i < count; i++)
                     {
-                        for (var i = 0; i < count; i++)
-                        {
-                            var entry = new List<(string, string)>();
-                            ReadCompound(reader, entry, depth + 1);
-                            if (name == "servers")
-                            {
-                                var serverName = entry.FirstOrDefault(e => e.Item1 == "name").Item2 ?? "";
-                                var ip = entry.FirstOrDefault(e => e.Item1 == "ip").Item2 ?? "";
-                                if (!string.IsNullOrWhiteSpace(ip)) servers.Add((serverName, ip));
-                            }
-                        }
+                        var fields = ReadFields(reader);
+                        var serverName = fields.TryGetValue("name", out var n) ? n : "";
+                        var ip = fields.TryGetValue("ip", out var addr) ? addr : "";
+                        if (!string.IsNullOrWhiteSpace(ip)) servers.Add((serverName, ip));
                     }
-                    else
-                    {
-                        for (var i = 0; i < count; i++) SkipPayload(reader, itemType);
-                    }
-                    break;
-                case 10:
-                    var nested = new List<(string, string)>();
-                    ReadCompound(reader, nested, depth + 1);
-                    break;
-                case 11:
-                    var intLen = reader.ReadInt32();
-                    if (intLen > 0) reader.ReadInt32s(intLen);
-                    break;
-                case 12:
-                    var longLen = reader.ReadInt32();
-                    if (longLen > 0)
-                        for (var i = 0; i < longLen; i++) reader.ReadInt64();
-                    break;
-                default:
-                    return;
+                }
+                else
+                {
+                    for (var i = 0; i < count; i++) Skip(reader, itemType);
+                }
+            }
+            else
+            {
+                Skip(reader, type);
             }
         }
     }
 
-    private static void SkipPayload(BinaryReader reader, byte type)
+    /// <summary>读一个 compound 的标量字段，嵌套结构直接跳过。</summary>
+    private static Dictionary<string, string> ReadFields(BinaryReader reader)
+    {
+        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (true)
+        {
+            var type = reader.ReadByte();
+            if (type == 0) return fields;
+            var name = ReadString(reader);
+            if (type == 8) fields[name] = ReadString(reader);
+            else Skip(reader, type);
+        }
+    }
+
+    private static void Skip(BinaryReader reader, byte type)
     {
         switch (type)
         {
@@ -1362,23 +1065,55 @@ internal static class MiniNbt
             case 5: reader.ReadSingle(); break;
             case 6: reader.ReadDouble(); break;
             case 7:
-                var len = reader.ReadInt32();
-                if (len > 0) reader.ReadBytes(len);
-                break;
+                {
+                    var len = reader.ReadInt32();
+                    if (len > 0) reader.ReadBytes(len);
+                    break;
+                }
             case 8: ReadString(reader); break;
+            case 9:
+                {
+                    var itemType = reader.ReadByte();
+                    var count = reader.ReadInt32();
+                    for (var i = 0; i < count; i++) Skip(reader, itemType);
+                    break;
+                }
+            case 10: SkipCompound(reader); break;
+            case 11:
+                {
+                    var len = reader.ReadInt32();
+                    if (len > 0) reader.ReadBytes(len * 4);
+                    break;
+                }
+            case 12:
+                {
+                    var len = reader.ReadInt32();
+                    if (len > 0) reader.ReadBytes(len * 8);
+                    break;
+                }
+            default: break;
+        }
+    }
+
+    private static void SkipCompound(BinaryReader reader)
+    {
+        while (true)
+        {
+            var type = reader.ReadByte();
+            if (type == 0) return;
+            ReadString(reader);
+            Skip(reader, type);
         }
     }
 
     private static string ReadString(BinaryReader reader)
     {
-        var length = reader.ReadUInt16();
+        // NBT 的字符串长度是 big-endian 的 unsigned short，BinaryReader 默认小端，这里手动拼
+        var hi = reader.ReadByte();
+        var lo = reader.ReadByte();
+        var length = (hi << 8) | lo;
         if (length == 0) return "";
         var bytes = reader.ReadBytes(length);
         return System.Text.Encoding.UTF8.GetString(bytes);
-    }
-
-    private static void ReadInt32s(this BinaryReader reader, int count)
-    {
-        for (var i = 0; i < count; i++) reader.ReadInt32();
     }
 }

@@ -7,6 +7,21 @@
         Background="{DynamicResource QaBaseBrush}"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="-1">
+    <Window.Styles>
+        <!-- 圆形下载按钮始终保持品牌蓝，不被默认主题的悬停/按下底色冲掉 -->
+        <Style Selector="Button#DownloadFab /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#1668E3" />
+            <Setter Property="CornerRadius" Value="25" />
+        </Style>
+        <Style Selector="Button#DownloadFab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#1F74F0" />
+            <Setter Property="CornerRadius" Value="25" />
+        </Style>
+        <Style Selector="Button#DownloadFab:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#0E52B8" />
+            <Setter Property="CornerRadius" Value="25" />
+        </Style>
+    </Window.Styles>
     <Grid>
         <Grid RowDefinitions="56,*">
         <!-- 顶部栏：品牌 + 导航（整条可拖动窗口） -->
@@ -16,21 +31,14 @@
                 BorderBrush="{DynamicResource QaLineBrush}"
                 BorderThickness="0,0,0,1"
                 PointerPressed="OnTitleBarPressed">
-            <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,14,0">
-                <StackPanel Name="BrandBox" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                    <Image Source="avares://Qingyao/Images/logo_head3d.png" Width="26" Height="26" />
-                    <TextBlock Text="Qingyao" FontSize="15" FontWeight="SemiBold"
-                               Foreground="{DynamicResource QaTextBrush}" VerticalAlignment="Center" />
-                    <TextBlock Text="青瑶" FontSize="11" Foreground="{DynamicResource QaMutedBrush}"
-                               VerticalAlignment="Center" Margin="0,3,0,0" />
-                </StackPanel>
-
-                <StackPanel Name="NavBar" Grid.Column="1" Orientation="Horizontal"
+            <!-- 顶栏只留居中的选项卡：左上角品牌区与右上角「就绪」按截图去掉 -->
+            <Grid Margin="0,0,14,0">
+                <StackPanel Name="NavBar" Orientation="Horizontal"
                             HorizontalAlignment="Center" VerticalAlignment="Stretch" Spacing="2" />
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <TextBlock Name="HeaderStatus" Text="就绪" Classes="dim" VerticalAlignment="Center" />
-                </StackPanel>
+                <!-- 状态文字不再显示，控件保留是为了兼容各处 SetHeaderStatus 调用 -->
+                <TextBlock Name="HeaderStatus" Text="就绪" Classes="dim"
+                           IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
         </Border>
 
@@ -38,9 +46,38 @@
         </Grid>
 
         <!-- 内置模态层：登录这类子流程压在窗口里显示，不另开窗口 -->
-        <Border Name="ModalLayer" IsVisible="False" Background="#59000000">
+        <Border Name="ModalLayer" ZIndex="4" IsVisible="False" Background="#59000000">
             <ContentControl Name="ModalHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
+
+        <!-- 右下角通知层：照 PCL CE，新的在固定位置出现，旧的往上顶 -->
+        <StackPanel Name="ToastHost" ZIndex="8"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="0,0,22,88" Spacing="9" IsHitTestVisible="True" />
+
+        <!-- 右下角下载入口：只在有任务时出现，点开进入「任务管理」整页 -->
+        <Button Name="DownloadFab" ZIndex="20" Margin="0,0,22,22" Width="50" Height="50" Padding="0"
+                IsVisible="False"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Background="#1668E3" CornerRadius="25" BorderThickness="0"
+                Cursor="Hand">
+            <Grid>
+                <Canvas Name="DownloadFabRing" Width="50" Height="50" IsHitTestVisible="False">
+                    <Path Name="DownloadRingTrack" Stroke="#59FFFFFF" StrokeThickness="2.4"
+                          StrokeLineCap="Round" />
+                    <Path Name="DownloadRingValue" Stroke="#FFFFFF" StrokeThickness="2.4"
+                          StrokeLineCap="Round" />
+                </Canvas>
+                <Viewbox Width="21" Height="21" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         IsHitTestVisible="False">
+                    <Canvas Width="24" Height="24">
+                        <Path Data="M12 15V3 M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5"
+                              Stroke="#FFFFFF" StrokeThickness="2.1"
+                              StrokeLineCap="Round" StrokeJoin="Round" />
+                    </Canvas>
+                </Viewbox>
+            </Grid>
+        </Button>
 
         <!-- 拖入文件时的提示层：松开就把整合包装进来 -->
         <Border Name="DropHint" IsVisible="False" Margin="12" CornerRadius="14"

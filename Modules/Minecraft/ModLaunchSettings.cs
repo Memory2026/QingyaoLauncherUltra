@@ -68,10 +68,20 @@ public static class ModLaunchSettings
         var javaPath = profileJava.Length > 0 ? profileJava : globalJava;
         var javaSource = profileJava.Length > 0 ? "本条目" : globalJava.Length > 0 ? "全局设置" : "自动探测";
 
+        // 初始内存：本条目 > 全局「启动 · 游戏内存」> 0（不传 -Xms）
         var profileXms = ReadInt(profile?["initial_memory_mb"], 0);
+        if (profileXms == 0) profileXms = ReadInt(cfg.Root["launch"]?["initial_memory_mb"], 0);
         if (profileXms > 0) profileXms = Math.Clamp(profileXms, 512, Math.Max(512, memory));
         var profileServer = profile?["server"]?.ToString()?.Trim() ?? "";
+        if (profileServer.Length == 0 && cfg.Flag(false, "launch", "auto_server"))
+            profileServer = cfg.Text("", "launch", "server").Trim();
+        // 窗口标题：本条目 > 全局「启动 · 游戏窗口标题」；自定义信息拼在后面
         var profileTitle = profile?["window_title"]?.ToString()?.Trim() ?? "";
+        if (profileTitle.Length == 0)
+            profileTitle = cfg.Root["launch"]?["window_title"]?.ToString()?.Trim() ?? "";
+        var customInfo = cfg.Root["launch"]?["custom_info"]?.ToString()?.Trim() ?? "";
+        if (customInfo.Length > 0)
+            profileTitle = profileTitle.Length > 0 ? profileTitle + " " + customInfo : customInfo;
 
         var profileJvm = profile?["jvm_arguments"]?.ToString()?.Trim() ?? "";
         var globalJvm = cfg.JvmArguments.Trim();

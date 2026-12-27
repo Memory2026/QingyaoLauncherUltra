@@ -514,7 +514,8 @@ public partial class PageDownloadVersionPicker : UserControl, IBuiltinModal
     {
         var active = string.Equals(version.Id, _selectedId, StringComparison.OrdinalIgnoreCase);
 
-        var icon = ModIcons.Make(ModIcons.BlockSmallFor(version.Type), 32, crisp: true);
+        // 图标跟下载页/实例设置一致：有加载器就显示加载器标志，纯原版才是方块
+        var icon = ModIcons.Make(ModIcons.InstanceFor(version.Loader, version.Type), 32, crisp: true);
         icon.VerticalAlignment = VerticalAlignment.Center;
 
         var title = version.Id;

@@ -231,7 +231,7 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
         if (string.IsNullOrWhiteSpace(apiRoot)) return "外置登录 · 已登录";
         try
         {
-            return $"外置登录 · {new Uri(apiRoot).Host}";
+            return ModLang.F("外置登录 · {0}", new Uri(apiRoot).Host);
         }
         catch
         {
@@ -249,8 +249,16 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
     public void ReportLogin(AccountInfo? account, string? error, bool cancelled)
     {
         RefreshAccount();
-        if (account is not null) SetStatus($"正版账户 {account.Name} 已登录。");
-        else if (!string.IsNullOrWhiteSpace(error)) SetStatus(error);
+        if (account is not null)
+        {
+            SetStatus(ModLang.F("正版账户 {0} 已登录。", account.Name));
+            ModNotify.Success(ModLang.F("正版登录成功：{0}", account.Name), ModLang.T("账户已就绪"));
+        }
+        else if (!string.IsNullOrWhiteSpace(error))
+        {
+            SetStatus(error);
+            ModNotify.Error("正版登录失败", error);
+        }
         else if (cancelled) SetStatus("已取消正版登录。");
     }
 
@@ -265,13 +273,15 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
             if (result is not null)
             {
                 RefreshAccount();
-                SetStatus($"外置账户 {result.Name} 已登录。");
+                SetStatus(ModLang.F("外置账户 {0} 已登录。", result.Name));
+                ModNotify.Success(ModLang.F("第三方登录成功：{0}", result.Name), ModLang.T("账户已就绪"));
             }
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine("[login:external] " + ex);
             SetStatus("外置登录窗口打不开：" + ex.Message);
+            ModNotify.Error("第三方登录失败", ex.Message);
         }
     }
 
@@ -304,7 +314,7 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
 
         _services.Config.SaveOfflineAccount(name);
         RefreshAccount();
-        SetStatus($"已保存离线账户 {name}。");
+        SetStatus(ModLang.F("已保存离线账户 {0}。", name));
     }
 
     /// <summary>账户列表：头像 + 名字 + 「正版验证 / 第三方验证 / 离线账户」一行小字，整行可点切换。</summary>
@@ -397,7 +407,7 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
             {
                 _services.Config.SetActiveAccount(account.Id);
                 RefreshAccount();
-                SetStatus($"已切换到 {account.Name}。");
+                SetStatus(ModLang.F("已切换到 {0}。", account.Name));
             };
             panel.Children.Add(button);
 
@@ -423,7 +433,7 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
                     try { server = string.IsNullOrWhiteSpace(root) ? "" : new Uri(root).Host; }
                     catch { server = ""; }
                 }
-                return string.IsNullOrWhiteSpace(server) ? "第三方验证" : $"第三方验证 / {server}";
+                return string.IsNullOrWhiteSpace(server) ? ModLang.T("第三方验证") : ModLang.F("第三方验证 / {0}", server);
             }
             default:
                 return "离线账户";
@@ -471,8 +481,57 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
         Dispatcher.UIThread.Post(() =>
         {
             UpdateGameState();
-            SetStatus(code == 0 ? "游戏已正常退出。" : $"游戏已退出（退出码 {code}）。");
+            var reason = code == 0 ? null : ExplainExit(code);
+            SetStatus(reason ?? (code == 0 ? ModLang.T("游戏已正常退出。") : ModLang.F("游戏已退出（退出码 {0}）。", code)));
         });
+    }
+
+    /// <summary>
+    /// 从实例的 logs/latest.log 尾巴上捞一句能看懂的原因：模组前置缺失、Java 版本不对、
+    /// 显存/OpenGL 报错这类，免得用户只看到「退出码 1」。
+    /// </summary>
+    private string? ExplainExit(int code)
+    {
+        try
+        {
+            var version = SelectedVersion;
+            if (version.Length == 0) return null;
+            var log = System.IO.Path.Combine(_services.Config.GameRoot, "versions", version, "logs", "latest.log");
+            if (!File.Exists(log)) return null;
+
+            var tail = "";
+            using (var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                var read = (int)Math.Min(stream.Length, 400_000);
+                stream.Seek(-read, SeekOrigin.End);
+                using var reader = new StreamReader(stream);
+                tail = reader.ReadToEnd();
+            }
+
+            foreach (var line in tail.Split('\n').Reverse())
+            {
+                var text = line.Trim();
+                if (text.Length == 0) continue;
+                // 「- 安装 mezz_config，从 0.7.0 …」这种 Fabric 给的建议就是最想知道的那句
+                if (text.StartsWith("- 安装 ", StringComparison.Ordinal) ||
+                    text.Contains("没有安装它", StringComparison.Ordinal))
+                    return ModLang.F("游戏缺少模组前置：{0}", text.TrimStart('-', ' '));
+                if (text.Contains("Incompatible mods found", StringComparison.Ordinal))
+                    return "游戏没启动：模组之间有冲突或缺少前置，详情看实例日志。";
+                if (text.Contains("UnsupportedClassVersionError", StringComparison.Ordinal) ||
+                    text.Contains("class file version", StringComparison.Ordinal))
+                    return "游戏没启动：Java 版本太低，请在设置里换更高的 Java。";
+                if (text.Contains("Pixel format not accelerated", StringComparison.Ordinal) ||
+                    text.Contains("GLFW error", StringComparison.Ordinal))
+                    return "游戏没启动：图形驱动/窗口初始化失败，详情看实例日志。";
+            }
+
+            return code == 0 ? null : ModLang.F("游戏已退出（退出码 {0}），详情看实例日志。", code);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private void OnLogLine(string line)
@@ -504,11 +563,13 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
             if (error is not null)
             {
                 SetStatus(error);
+                ModNotify.Error("启动失败", error);
                 return;
             }
 
             UpdateGameState();
             SetStatus("已启动游戏。");
+            ModNotify.Info(ModLang.F("已启动 {0}", SelectedVersion), ModLang.T("游戏窗口马上出来"));
         }
         finally
         {
@@ -537,7 +598,7 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
         _services.Config.Save();
         ModInstance.EnsureCurrent(_services.Config);
         UpdateLaunchCaption();
-        SetStatus($"已选择版本 {picked}。");
+        SetStatus(ModLang.F("已选择版本 {0}。", picked));
     }
 
     private async Task OpenVersionSettingsAsync()
@@ -565,7 +626,7 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
         var saved = await tcs.Task;
         if (saved)
         {
-            SetStatus($"{version} 的版本设置已保存。");
+            SetStatus(ModLang.F("{0} 的版本设置已保存。", version));
         }
     }
 

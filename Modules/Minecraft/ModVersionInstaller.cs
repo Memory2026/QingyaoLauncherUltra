@@ -44,11 +44,29 @@ public sealed class Downloader
         var current = "";
         var gate = new SemaphoreSlim(Math.Max(1, concurrency));
         var failures = new ConcurrentBag<string>();
+        // 正在下载的文件已读字节（多文件并发时累加），用来显示阶段内的实时进度
+        var inflight = new ConcurrentDictionary<DownloadTask, long>();
+        long lastPush = 0;
+
+        long BytesNow()
+        {
+            var sum = Interlocked.Read(ref bytesDone);
+            foreach (var pair in inflight) sum += pair.Value;
+            return sum;
+        }
 
         void Report(string message)
         {
             progress?.Report(new InstallProgress(stage, Volatile.Read(ref done), total, current,
-                Interlocked.Read(ref bytesDone), bytesTotal, message));
+                BytesNow(), bytesTotal, message));
+        }
+
+        void Push()
+        {
+            var now = Environment.TickCount64;
+            var previous = Interlocked.Exchange(ref lastPush, now);
+            if (now - previous < 110) return;
+            Report("下载中");
         }
 
         Report("准备下载");
@@ -68,7 +86,13 @@ public sealed class Downloader
                     return;
                 }
 
-                var ok = await DownloadWithRetryAsync(task, ct).ConfigureAwait(false);
+                inflight[task] = 0;
+                var ok = await DownloadWithRetryAsync(task, ct, read =>
+                {
+                    inflight[task] = read;
+                    Push();
+                }).ConfigureAwait(false);
+                inflight.TryRemove(task, out _);
                 if (!ok)
                 {
                     failures.Add(task.Label);
@@ -105,7 +129,10 @@ public sealed class Downloader
         return true;
     }
 
-    private async Task<bool> DownloadWithRetryAsync(DownloadTask task, CancellationToken ct)
+    private async Task<bool> DownloadWithRetryAsync(
+        DownloadTask task,
+        CancellationToken ct,
+        Action<long>? onBytes = null)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
@@ -121,7 +148,16 @@ public sealed class Downloader
                     await using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None,
                                      1 << 16, useAsync: true))
                     {
-                        await src.CopyToAsync(dst, ct).ConfigureAwait(false);
+                        // 自己读块，才能边下边报字节进度
+                        var buffer = new byte[1 << 16];
+                        long read = 0;
+                        int n;
+                        while ((n = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                        {
+                            await dst.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
+                            read += n;
+                            onBytes?.Invoke(read);
+                        }
                     }
                 }
 
@@ -176,6 +212,20 @@ public sealed class ModVersionInstaller
         _downloader = new Downloader(http);
     }
 
+    /// <summary>PCL 原版安装的九步，名字和顺序照抄 PCL 任务管理里那九行。</summary>
+    public static readonly string[] InstallSteps =
+    {
+        "下载原版 Json 文件",
+        "下载核心 Jar 文件",
+        "安装游戏",
+        "分析缺失支持库文件",
+        "下载支持库文件",
+        "下载资源文件索引",
+        "分析缺失资源文件",
+        "下载资源文件",
+        "删除忽略标识",
+    };
+
     public async Task<VersionDetail> InstallAsync(
         string versionId,
         string gameRoot,
@@ -187,36 +237,57 @@ public sealed class ModVersionInstaller
         Directory.CreateDirectory(librariesDir);
         Directory.CreateDirectory(assetsDir);
 
-        progress?.Report(new InstallProgress("准备", 0, 1, "", 0, 0, "读取版本清单"));
+        var versionDir = Path.Combine(versionsDir, versionId);
+        Directory.CreateDirectory(versionDir);
+
+        // 安装中的标记文件，最后一步「删除忽略标识」会把它清掉
+        var installMark = Path.Combine(versionDir, ".qingyao-installing");
+        try { await File.WriteAllTextAsync(installMark, DateTime.Now.ToString("O"), ct).ConfigureAwait(false); }
+        catch { /* 写不了标记不影响安装 */ }
+
+        // ---------- 1. 下载原版 Json 文件 ----------
+        progress?.Report(new InstallProgress(InstallSteps[0], 0, 1, versionId, 0, 0, "读取版本清单"));
         var (versions, _, _) = await _repo.GetManifestAsync().ConfigureAwait(false);
         var entry = versions.FirstOrDefault(v => v.Id == versionId)
                     ?? throw new InvalidOperationException($"官方清单里找不到版本 {versionId}。");
 
-        var versionDir = Path.Combine(versionsDir, versionId);
-        Directory.CreateDirectory(versionDir);
         var jsonPath = Path.Combine(versionDir, versionId + ".json");
         if (!File.Exists(jsonPath))
         {
             var json = await _http.GetStringAsync(ModMirror.Url(entry.Url), ct).ConfigureAwait(false);
             await File.WriteAllTextAsync(jsonPath, json, ct).ConfigureAwait(false);
         }
+        progress?.Report(new InstallProgress(InstallSteps[0], 1, 1, versionId, 0, 0, "版本清单就绪"));
 
         var detail = await _repo.LoadDetailAsync(gameRoot, versionId).ConfigureAwait(false);
         var features = new FeatureSet();
 
-        var tasks = new List<DownloadTask>();
-
-        // 1. 客户端 jar
+        // ---------- 2. 下载核心 Jar 文件 ----------
+        var jarTasks = new List<DownloadTask>();
         if (detail.Client is not null)
         {
             var jarPath = string.IsNullOrEmpty(detail.Client.Path)
                 ? Path.Combine(versionDir, versionId + ".jar")
                 : Path.Combine(versionsDir, detail.VersionDirName, Path.GetFileName(detail.Client.Path));
-            tasks.Add(new DownloadTask(detail.Client.Url, jarPath, detail.Client.Sha1, detail.Client.Size,
+            jarTasks.Add(new DownloadTask(detail.Client.Url, jarPath, detail.Client.Sha1, detail.Client.Size,
                 $"{versionId}.jar"));
         }
+        if (jarTasks.Count > 0)
+            await _downloader.RunAsync(jarTasks, progress, InstallSteps[1], 4, ct).ConfigureAwait(false);
+        else
+            progress?.Report(new InstallProgress(InstallSteps[1], 1, 1, "", 0, 0, "该版本没有独立核心 jar"));
 
-        // 2. 依赖库（含现代 natives jar）
+        // ---------- 3. 安装游戏 ----------
+        progress?.Report(new InstallProgress(InstallSteps[2], 0, 1, "", 0, 0, "写入实例目录"));
+        Directory.CreateDirectory(versionDir);
+        var instanceJson = Path.Combine(versionDir, versionId + ".json");
+        if (!File.Exists(instanceJson))
+            throw new IOException($"版本文件写入失败：{instanceJson}");
+        progress?.Report(new InstallProgress(InstallSteps[2], 1, 1, "", 0, 0, "实例目录就绪"));
+
+        // ---------- 4. 分析缺失支持库文件 ----------
+        progress?.Report(new InstallProgress(InstallSteps[3], 0, 1, "", 0, 0, "分析支持库"));
+        var libTasks = new List<DownloadTask>();
         foreach (var lib in detail.Libraries)
         {
             if (!RuleEvaluator.Allowed(lib.Rules, features)) continue;
@@ -225,7 +296,7 @@ public sealed class ModVersionInstaller
                 var rel = string.IsNullOrEmpty(lib.Artifact.Path)
                     ? Path.Combine(lib.MavenPath)
                     : lib.Artifact.Path.Replace('/', Path.DirectorySeparatorChar);
-                tasks.Add(new DownloadTask(lib.Artifact.Url, Path.Combine(librariesDir, rel),
+                libTasks.Add(new DownloadTask(lib.Artifact.Url, Path.Combine(librariesDir, rel),
                     lib.Artifact.Sha1, lib.Artifact.Size, Path.GetFileName(rel)));
             }
             else
@@ -234,7 +305,7 @@ public sealed class ModVersionInstaller
                 if (maven.Length == 4)
                 {
                     var url = $"https://libraries.minecraft.net/{maven[0]}/{maven[1]}/{maven[2]}/{maven[3]}";
-                    tasks.Add(new DownloadTask(url, Path.Combine(librariesDir, Path.Combine(maven)),
+                    libTasks.Add(new DownloadTask(url, Path.Combine(librariesDir, Path.Combine(maven)),
                         "", 0, maven[3]));
                 }
             }
@@ -244,39 +315,63 @@ public sealed class ModVersionInstaller
             if (classifier is not null && lib.Classifiers is not null &&
                 lib.Classifiers.TryGetValue(classifier, out var nativesArtifact))
             {
-                tasks.Add(new DownloadTask(nativesArtifact.Url,
+                libTasks.Add(new DownloadTask(nativesArtifact.Url,
                     Path.Combine(librariesDir, nativesArtifact.Path.Replace('/', Path.DirectorySeparatorChar)),
                     nativesArtifact.Sha1, nativesArtifact.Size, Path.GetFileName(nativesArtifact.Path)));
             }
         }
+        progress?.Report(new InstallProgress(InstallSteps[3], 1, 1, "",
+            libTasks.Sum(t => Math.Max(0, t.Size)), libTasks.Sum(t => Math.Max(0, t.Size)),
+            $"缺少 {libTasks.Count} 个支持库文件"));
 
-        // 3. 资源索引
+        // ---------- 5. 下载支持库文件 ----------
+        if (libTasks.Count > 0)
+            await _downloader.RunAsync(libTasks, progress, InstallSteps[4], 8, ct).ConfigureAwait(false);
+        else
+            progress?.Report(new InstallProgress(InstallSteps[4], 1, 1, "", 0, 0, "支持库已齐全"));
+
+        // ---------- 6. 下载资源文件索引 ----------
+        progress?.Report(new InstallProgress(InstallSteps[5], 0, 1, "", 0, 0, "获取资源索引地址"));
+        var indexTasks = new List<DownloadTask>();
         if (!string.IsNullOrEmpty(detail.AssetsIndexUrl))
         {
             var indexPath = Path.Combine(assetsDir, "indexes", detail.AssetsIndexId + ".json");
-            tasks.Add(new DownloadTask(detail.AssetsIndexUrl, indexPath, detail.AssetsIndexSha1, 0,
+            indexTasks.Add(new DownloadTask(detail.AssetsIndexUrl, indexPath, detail.AssetsIndexSha1, 0,
                 $"assets/{detail.AssetsIndexId}.json"));
         }
 
-        // 4. 日志配置
+        // 日志配置顺带在这一步拿下（很小，没必要单开一步）
         if (detail.Logging is { FileUrl.Length: > 0 } logging)
         {
             var logPath = Path.Combine(assetsDir, "log_configs", logging.FileId);
-            tasks.Add(new DownloadTask(logging.FileUrl, logPath, logging.FileSha1, 0, logging.FileId));
+            indexTasks.Add(new DownloadTask(logging.FileUrl, logPath, logging.FileSha1, 0, logging.FileId));
         }
+        if (indexTasks.Count > 0)
+            await _downloader.RunAsync(indexTasks, progress, InstallSteps[5], 4, ct).ConfigureAwait(false);
+        else
+            progress?.Report(new InstallProgress(InstallSteps[5], 1, 1, "", 0, 0, "该版本没有资源索引"));
 
-        // 先跑一批：小文件 + 库
-        await _downloader.RunAsync(tasks, progress, "下载依赖", 8, ct).ConfigureAwait(false);
-
-        // 5. 资源对象（依赖索引文件，必须后下）
+        // ---------- 7. 分析缺失资源文件（得等索引下完） ----------
+        progress?.Report(new InstallProgress(InstallSteps[6], 0, 1, "", 0, 0, "分析资源文件"));
         var objectTasks = BuildAssetTasks(assetsDir, detail.AssetsIndexId);
+        progress?.Report(new InstallProgress(InstallSteps[6], 1, 1, "",
+            objectTasks.Sum(t => Math.Max(0, t.Size)), objectTasks.Sum(t => Math.Max(0, t.Size)),
+            $"缺少 {objectTasks.Count} 个资源文件"));
+        // ---------- 8. 下载资源文件 ----------
         if (objectTasks.Count > 0)
         {
-            await _downloader.RunAsync(objectTasks, progress, "下载资源", 16, ct).ConfigureAwait(false);
+            await _downloader.RunAsync(objectTasks, progress, InstallSteps[7], 16, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            progress?.Report(new InstallProgress(InstallSteps[7], 1, 1, "", 0, 0, "资源文件已齐全"));
         }
 
-        // 6. 老式 natives 解压
+        // ---------- 9. 删除忽略标识（顺手把老式 natives 解开） ----------
+        progress?.Report(new InstallProgress(InstallSteps[8], 0, 1, "", 0, 0, "清理安装标记"));
         ExtractLegacyNatives(detail, gameRoot, features);
+        try { File.Delete(installMark); } catch { /* 标记残留也无所谓 */ }
+        progress?.Report(new InstallProgress(InstallSteps[8], 1, 1, "", 0, 0, "安装标记已清理"));
 
         progress?.Report(new InstallProgress("完成", 1, 1, "", 0, 0, $"版本 {versionId} 安装完成"));
         return detail;

@@ -26,5 +26,13 @@
 
   <ItemGroup>
     <Content Include=".github\workflows\build.yml" />
+    <Content Include="Languages\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
+
+  <!-- 构建后在输出目录里组装可双击的 .app，避免用户去点裸二进制（后者会被「终端」打开） -->
+  <Target Name="MakeMacAppBundle" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <Exec Command="bash &quot;$(MSBuildProjectDirectory)/tools/make_app_bundle.sh&quot; &quot;$(OutDir)&quot; &quot;$(MSBuildProjectDirectory)&quot;" ContinueOnError="true" />
+  </Target>
 </Project>

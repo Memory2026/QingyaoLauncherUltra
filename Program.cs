@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using Avalonia;
 
@@ -12,6 +13,13 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // 界面是中文产品：即便系统 LANG 是英文，日期 / 数字也按简体中文显示
+        var culture = new CultureInfo("zh-CN");
+        CultureInfo.DefaultThreadCurrentCulture = culture;
+        CultureInfo.DefaultThreadCurrentUICulture = culture;
+        CultureInfo.CurrentCulture = culture;
+        CultureInfo.CurrentUICulture = culture;
+
         if (args.Length > 0 && args[0].StartsWith("--", StringComparison.Ordinal))
             return Qingyao.ModCli.Run(args);
 

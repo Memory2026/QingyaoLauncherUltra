@@ -22,7 +22,8 @@ public static class ModBase
     public const string AppName = "Qingyao";
     public const string AppNameCn = "青瑶";
     public const string AppVersion = "20.0";
-    public const string BuildTag = "Avalonia 迁移版";
+    /// <summary>构建标记：跟着界面语言走（英文界面不再显示「Avalonia 迁移版」）。</summary>
+    public static string BuildTag => ModLang.T("Avalonia 迁移版");
 
     /// <summary>我们在自己的文件夹里留的标记：有它就说明这个目录是本启动器的家。</summary>
     public const string HomeMarker = ".qingyao-home";

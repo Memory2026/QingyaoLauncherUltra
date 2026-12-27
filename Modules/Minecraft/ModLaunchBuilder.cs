@@ -70,14 +70,10 @@ public static class ModLaunchBuilder
             if (File.Exists(path)) classpath.Add(path);
         }
 
-        // 客户端 jar（继承版本时用父版本目录里的 jar）
-        var clientJar = Path.Combine(versionDir, detail.VersionDirName + ".jar");
-        if (!File.Exists(clientJar))
-        {
-            var alt = Directory.GetFiles(versionsDir, "*.jar", SearchOption.AllDirectories)
-                .FirstOrDefault(p => Path.GetFileNameWithoutExtension(p) == detail.VersionDirName);
-            if (alt is not null) clientJar = alt;
-        }
+        // 客户端 jar（继承版本自己没有 jar，沿 inheritsFrom 到父版本目录里取）
+        var clientJar = ModVersion.ResolveClientJar(gameRoot, versionId)
+                        ?? ModVersion.ResolveClientJar(gameRoot, detail.VersionDirName)
+                        ?? Path.Combine(versionDir, detail.VersionDirName + ".jar");
         if (File.Exists(clientJar)) classpath.Add(clientJar);
 
         if (classpath.Count == 0)

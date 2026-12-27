@@ -605,6 +605,32 @@ public sealed class ModConfig
         }
         Save();
     }
+
+    // ---- 通用键访问：设置页里那些 PCL 式选项直接写 config.json，未接入的键原样保留 ----
+    public string Text(string fallback, params string[] path) => GetString(fallback, path);
+
+    public int Number(int fallback, params string[] path) => GetInt(fallback, path);
+
+    public bool Flag(bool fallback, params string[] path)
+    {
+        var node = GetNode(path);
+        if (node is null) return fallback;
+        if (node.GetValueKind() == System.Text.Json.JsonValueKind.True) return true;
+        if (node.GetValueKind() == System.Text.Json.JsonValueKind.False) return false;
+        var text = node.ToString().Trim().ToLowerInvariant();
+        return text switch
+        {
+            "1" or "true" or "yes" or "on" => true,
+            "0" or "false" or "no" or "off" => false,
+            _ => fallback,
+        };
+    }
+
+    public void SetText(string value, params string[] path) => SetValue(value, path);
+
+    public void SetNumber(int value, params string[] path) => SetValue(value, path);
+
+    public void SetFlag(bool value, params string[] path) => SetValue(value, path);
 }
 
 /// <summary>Java 的 OfflinePlayer UUID：MD5("OfflinePlayer:name") 再按 v3 改写版本位。</summary>

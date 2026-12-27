@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +10,8 @@ namespace Qingyao;
 ///   Qingyao --check              打印环境、版本、Java 探测结果
 ///   Qingyao --install 26.4.1     安装指定原版版本（下载进度打到终端）
 ///   Qingyao --launch 26.4        按 .minecraft 目录直接启动（用于验证启动链路）
+///   Qingyao --shortcut           在桌面建一个双击即开的入口（macOS 是 .app，不弹终端）
+///   Qingyao --login-ms           走一遍正版登录拿码 + 开网页（验证授权码自动复制与自动填入）
 /// </summary>
 public static class ModCli
 {
@@ -29,11 +32,16 @@ public static class ModCli
                     return InstallAsync(services, args.ElementAtOrDefault(1) ?? "").GetAwaiter().GetResult();
                 case "--launch":
                     return LaunchAsync(services, args.ElementAtOrDefault(1) ?? "").GetAwaiter().GetResult();
+                case "--shortcut":
+                    Console.WriteLine(ModShortcut.Create());
+                    return 0;
+                case "--login-ms":
+                    return LoginMsAsync(services, args.ElementAtOrDefault(1) ?? "otc").GetAwaiter().GetResult();
                 case "--install-pack":
                     return InstallPackAsync(services, args.ElementAtOrDefault(1) ?? "", args.ElementAtOrDefault(2))
                         .GetAwaiter().GetResult();
                 default:
-                    Console.Error.WriteLine($"未知参数：{args[0]}（可用：--check / --install <版本> / --launch <版本> / --install-pack <整合包或模组> [实例名]）");
+                    Console.Error.WriteLine($"未知参数：{args[0]}（可用：--check / --install <版本> / --launch <版本> / --shortcut / --login-ms [otc|plain] / --install-pack <整合包或模组> [实例名]）");
                     return 2;
             }
         }
@@ -42,6 +50,34 @@ public static class ModCli
             Console.Error.WriteLine($"失败：{ex.Message}");
             return 1;
         }
+    }
+
+    /// <summary>
+    /// 走一遍正版登录的"拿设备码 → 复制 → 开网页"前半段（不轮询、不改账户），
+    /// 用来验证授权码自动复制与网页自动填充。参数 otc 用于测试带码链接，plain 用原始链接。
+    /// </summary>
+    private static async Task<int> LoginMsAsync(ModServices services, string mode)
+    {
+        var code = await ModAuthMs.RequestDeviceCodeAsync(
+            services.Http, services.Config.MicrosoftClientId, CancellationToken.None);
+        Console.WriteLine($"授权码：{code.UserCode}");
+
+        var copied = await ModClipboard.SetTextAsync(null, code.UserCode);
+        Console.WriteLine($"复制到剪贴板：{(copied ? "成功" : "失败")}");
+        Console.WriteLine($"剪贴板回读：{await ModClipboard.ReadTextAsync(null)}");
+
+        var url = mode == "plain" ? code.VerificationUri : ModAuthMs.DeviceCodeUrl(code);
+        Console.WriteLine($"打开网页：{url}");
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"打开失败：{ex.Message}");
+        }
+
+        return 0;
     }
 
     /// <summary>无界面地走一遍"拖拽安装"：识别整合包 → 装原版/加载器 → 下整合包内容。</summary>

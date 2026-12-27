@@ -59,7 +59,7 @@ public static class ModJava
         if (!string.IsNullOrWhiteSpace(configured))
         {
             var clean = configured.Trim().Trim('"');
-            yield return (NormalizeExe(clean), "用户指定");
+            yield return (NormalizeExe(clean), ModLang.T("java.source.user"));
         }
 
         var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
@@ -70,11 +70,13 @@ public static class ModJava
         {
             var runtimeRoot = Path.Combine(gameRoot, "runtime");
             foreach (var exe in FindJavaUnder(runtimeRoot, depth: 6))
-                yield return (exe, "Mojang 自带");
+                yield return (exe, exe.Contains("qingyao-java-", StringComparison.OrdinalIgnoreCase)
+                    ? ModLang.T("java.source.preset")
+                    : ModLang.T("java.source.bundled"));
         }
 
         foreach (var exe in SystemCandidates())
-            yield return (exe, "系统安装");
+            yield return (exe, ModLang.T("java.source.system"));
     }
 
     private static IEnumerable<string> SystemCandidates()
@@ -197,7 +199,7 @@ public static class ModJava
         return path;
     }
 
-    public static JavaRuntime? Probe(string exePath, string source = "自定义")
+    public static JavaRuntime? Probe(string exePath, string source = "")
     {
         if (string.IsNullOrWhiteSpace(exePath)) return null;
         lock (CacheLock)
