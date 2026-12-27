@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Qingyao.PageInstallConfirm">
+    <!-- 照 PCL：点版本行选好保存位置后，如果这个模组有必需前置，就浮出这张卡片问怎么装 -->
+    <Border Width="520" CornerRadius="12" Padding="22,20,22,18"
+            Background="{DynamicResource QaSurfaceBrush}"
+            BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1"
+            BoxShadow="0 12 32 0 #22000000">
+        <StackPanel Spacing="11">
+            <TextBlock Text="安装模组前置确认" FontSize="16" FontWeight="SemiBold"
+                       Foreground="{DynamicResource QaTextBrush}" />
+            <TextBlock Text="此模组需要以下必需前置：" Classes="dim" TextWrapping="Wrap" />
+
+            <StackPanel Name="DepList" Spacing="6" />
+
+            <TextBlock Name="NoteText" Classes="dim" TextWrapping="Wrap"
+                       Text="前置会装到当前实例的对应目录里；本体按你刚选的路径保存。" />
+            <TextBlock Name="StatusText" Classes="dim" TextWrapping="Wrap" />
+
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,6,0,0">
+                <Button Name="InstallAllButton" Content="安装模组与必需前置"
+                        Theme="{StaticResource QaPrimaryButton}" Height="38" Padding="14,0" />
+                <Button Name="InstallBodyButton" Content="仅下载模组本体（不建议）"
+                        Theme="{StaticResource QaButton}" Height="38" Padding="14,0" />
+                <Button Name="CancelButton" Content="取消安装"
+                        Theme="{StaticResource QaButton}" Height="38" Padding="14,0" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

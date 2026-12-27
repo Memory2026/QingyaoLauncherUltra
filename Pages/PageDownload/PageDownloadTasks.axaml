@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Qingyao.PageDownloadTasks">
+    <Grid RowDefinitions="Auto,*">
+        <!-- 头部：返回 + 标题 -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" Margin="6,0,12,6">
+            <Button Name="BackButton" Theme="{StaticResource QaGhostButton}"
+                    HorizontalAlignment="Left" Height="30" Padding="6,0" Content="‹ 返回" />
+            <TextBlock Grid.Column="1" Text="任务管理" FontSize="15" FontWeight="SemiBold"
+                       VerticalAlignment="Center" Margin="12,0,0,0"
+                       Foreground="{DynamicResource QaTextBrush}" />
+            <Button Name="ClearButton" Grid.Column="3" Theme="{StaticResource QaButton}"
+                    Content="清除已完成" Height="28" Padding="10,0" FontSize="11.5"
+                    VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="236,*">
+            <!-- 左栏：总进度 / 下载速度 / 剩余文件（照 PCL PageSpeedLeft 的三段等距排法） -->
+            <Grid ColumnDefinitions="*" Margin="0,0,0,10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="1*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="0.6*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="0.6*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="1*" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="1" Text="总进度" FontSize="13.5" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource QaMutedBrush}" />
+                <Border Grid.Row="2" Height="2" Margin="25,7" Background="{DynamicResource QaLineStrongBrush}" />
+                <TextBlock Grid.Row="3" Name="LabProgress" Text="0.00 %" FontSize="20" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource QaTextBrush}" />
+
+                <TextBlock Grid.Row="5" Text="下载速度" FontSize="13.5" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource QaMutedBrush}" />
+                <Border Grid.Row="6" Height="2" Margin="25,7" Background="{DynamicResource QaLineStrongBrush}" />
+                <TextBlock Grid.Row="7" Name="LabSpeed" Text="0 B/s" FontSize="20" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource QaTextBrush}" />
+
+                <TextBlock Grid.Row="9" Text="剩余文件" FontSize="13.5" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource QaMutedBrush}" />
+                <Border Grid.Row="10" Height="2" Margin="25,7" Background="{DynamicResource QaLineStrongBrush}" />
+                <TextBlock Grid.Row="11" Name="LabFile" Text="0" FontSize="20" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource QaTextBrush}" />
+            </Grid>
+
+            <!-- 右栏：任务卡片，新任务插在最上面 -->
+            <Grid Grid.Column="1">
+                <ScrollViewer Name="TaskScroll" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Name="TaskHost" Margin="6,0,14,16" Spacing="15" />
+                </ScrollViewer>
+                <StackPanel Name="EmptyBox" IsVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center"
+                            Spacing="6" Margin="0,0,14,0">
+                    <TextBlock Text="当前没有下载任务" FontSize="14" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource QaMutedBrush}" />
+                    <TextBlock Text="下载游戏版本或模组时，进度会实时显示在这里" FontSize="11.5"
+                               HorizontalAlignment="Center" Foreground="{DynamicResource QaMutedBrush}"
+                               Opacity="0.8" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

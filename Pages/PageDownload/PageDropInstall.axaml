@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Qingyao.PageDropInstall">
+    <!-- 拖入资源包 / 数据包 / 光影 / 世界 / 实例时的确认卡片，样式跟整合包那张一致 -->
+    <Border Width="560" CornerRadius="12" Padding="22,20,22,18"
+            Background="{DynamicResource QaSurfaceBrush}"
+            BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1"
+            BoxShadow="0 12 32 0 #22000000">
+        <StackPanel Spacing="11">
+            <TextBlock Name="Kicker" Classes="dim" Text="识别到资源包" />
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Border Width="54" Height="54" CornerRadius="9"
+                        Background="{DynamicResource QaSurface2Brush}"
+                        BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1">
+                    <Image Name="KindIcon" Width="44" Height="44" Stretch="Uniform"
+                           RenderOptions.BitmapInterpolationMode="None" />
+                </Border>
+                <StackPanel Spacing="3" VerticalAlignment="Center" MaxWidth="440">
+                    <TextBlock Name="ItemName" FontSize="17.5" FontWeight="SemiBold"
+                               TextWrapping="Wrap" Foreground="{DynamicResource QaTextBrush}" />
+                    <TextBlock Name="ItemMeta" Classes="dim" TextWrapping="Wrap" />
+                </StackPanel>
+            </StackPanel>
+
+            <Border Height="1" Background="{DynamicResource QaLineBrush}" Margin="0,2" />
+
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="6">
+                <TextBlock Grid.Row="0" Classes="dim" Text="当前实例" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Name="InstanceText"
+                           Foreground="{DynamicResource QaTextBrush}" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="1" Classes="dim" Text="装到" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Name="TargetText"
+                           Foreground="{DynamicResource QaTextBrush}" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="2" Classes="dim" Text="大小" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Name="SizeText"
+                           Foreground="{DynamicResource QaTextBrush}" />
+            </Grid>
+
+            <StackPanel Name="NameGroup" Spacing="5" Margin="0,2,0,0" IsVisible="False">
+                <TextBlock Classes="dim" Text="名称" Margin="2,0,0,0" />
+                <TextBox Name="NameBox" Height="34" FontSize="13.5" />
+                <TextBlock Name="NameHint" FontSize="11.5" TextWrapping="Wrap" IsVisible="False" />
+            </StackPanel>
+
+            <StackPanel Name="SaveGroup" Spacing="5" Margin="0,2,0,0" IsVisible="False">
+                <TextBlock Classes="dim" Text="放进哪个存档" Margin="2,0,0,0" />
+                <ComboBox Name="SaveBox" HorizontalAlignment="Stretch" Height="34" FontSize="13" />
+            </StackPanel>
+
+            <TextBlock Name="NoteText" Classes="dim" TextWrapping="Wrap" />
+
+            <ProgressBar Name="Bar" Height="3" Minimum="0" Maximum="1" Value="0" IsVisible="False" />
+            <TextBlock Name="StatusText" Classes="dim" TextWrapping="Wrap" Text="" />
+
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,6,0,0">
+                <Button Name="CancelButton" Content="取消" Theme="{StaticResource QaButton}"
+                        Height="36" Padding="18,0" />
+                <Button Name="InstallButton" Content="安装" Theme="{StaticResource QaPrimaryButton}"
+                        Width="112" Height="38" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>
