@@ -169,6 +169,17 @@ public sealed class ModConfig
         set => SetValue(value, "download", "install_game_dir");
     }
 
+    /// <summary>下载源：mojang（官方直连）/ bmclapi（BMCLAPI 国内镜像）。</summary>
+    public string DownloadSource
+    {
+        get
+        {
+            var v = GetString(ModMirror.MojangId, "download", "source").Trim();
+            return v.Length == 0 ? ModMirror.MojangId : v;
+        }
+        set => SetValue(value, "download", "source");
+    }
+
     private string ActiveInstanceGameDir()
     {
         var activeId = GetString("default", "active_instance_id");
@@ -496,6 +507,56 @@ public sealed class ModConfig
 
         Save();
         return new AccountInfo(id, "offline", name, uuid);
+    }
+
+    /// <summary>外置登录账户所属认证服务器的显示名（LittleSkin 这类），离线/正版返回空串。</summary>
+    public string AccountServerName(string id)
+    {
+        if (GetNode("auth", "accounts") is not JsonArray arr) return "";
+        foreach (var node in arr)
+        {
+            if (node is JsonObject obj && (obj["id"]?.ToString() ?? "") == id)
+                return obj["server_name"]?.ToString() ?? "";
+        }
+        return "";
+    }
+
+    /// <summary>外置登录账户的 API Root（查皮肤、注入 authlib-injector 用）。</summary>
+    public string AccountApiRoot(string id)
+    {
+        if (GetNode("auth", "accounts") is not JsonArray arr) return "";
+        foreach (var node in arr)
+        {
+            if (node is JsonObject obj && (obj["id"]?.ToString() ?? "") == id)
+                return obj["api_root"]?.ToString() ?? "";
+        }
+        return "";
+    }
+
+    /// <summary>读某个账户缓存的皮肤地址（没有就返回空串）。</summary>
+    public string AccountSkinUrl(string id)
+    {
+        if (GetNode("auth", "accounts") is not JsonArray arr) return "";
+        foreach (var node in arr)
+        {
+            if (node is JsonObject obj && (obj["id"]?.ToString() ?? "") == id)
+                return obj["skin_url"]?.ToString() ?? "";
+        }
+        return "";
+    }
+
+    /// <summary>把查到的皮肤地址写回账户，下次启动不用再请求档案接口。</summary>
+    public void SetAccountSkin(string id, string skinUrl, string model = "classic")
+    {
+        if (GetNode("auth", "accounts") is not JsonArray arr) return;
+        foreach (var node in arr)
+        {
+            if (node is not JsonObject obj || (obj["id"]?.ToString() ?? "") != id) continue;
+            obj["skin_url"] = skinUrl ?? "";
+            obj["model"] = string.IsNullOrWhiteSpace(model) ? "classic" : model;
+            Save();
+            return;
+        }
     }
 
     public void RemoveAccount(string id)

@@ -29,8 +29,11 @@ public static class ModCli
                     return InstallAsync(services, args.ElementAtOrDefault(1) ?? "").GetAwaiter().GetResult();
                 case "--launch":
                     return LaunchAsync(services, args.ElementAtOrDefault(1) ?? "").GetAwaiter().GetResult();
+                case "--install-pack":
+                    return InstallPackAsync(services, args.ElementAtOrDefault(1) ?? "", args.ElementAtOrDefault(2))
+                        .GetAwaiter().GetResult();
                 default:
-                    Console.Error.WriteLine($"未知参数：{args[0]}（可用：--check / --install <版本> / --launch <版本>）");
+                    Console.Error.WriteLine($"未知参数：{args[0]}（可用：--check / --install <版本> / --launch <版本> / --install-pack <整合包或模组> [实例名]）");
                     return 2;
             }
         }
@@ -39,6 +42,38 @@ public static class ModCli
             Console.Error.WriteLine($"失败：{ex.Message}");
             return 1;
         }
+    }
+
+    /// <summary>无界面地走一遍"拖拽安装"：识别整合包 → 装原版/加载器 → 下整合包内容。</summary>
+    private static async Task<int> InstallPackAsync(ModServices services, string path, string? name)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            Console.Error.WriteLine("用法：Qingyao --install-pack <整合包.zip | .mrpack | 模组.jar> [实例名]");
+            return 2;
+        }
+
+        Console.WriteLine($"识别：{path}");
+        var pack = await ModPack.InspectAsync(path);
+        if (!pack.Ok)
+        {
+            Console.Error.WriteLine($"识别失败：{pack.Message}");
+            return 1;
+        }
+
+        Console.WriteLine($"{pack.SourceLabel}｜{pack.Name} {pack.Version}｜MC {pack.Minecraft}｜{pack.LoaderLabel}｜{pack.Files.Count} 个文件");
+        foreach (var file in pack.Files.Take(10))
+            Console.WriteLine($"  · {(file.Manual ? "需手动" : "自动")} {file.Label}");
+
+        var progress = new Progress<InstallProgress>(p => Console.WriteLine($"[{p.Stage}] {p.Message}"));
+        var result = await ModPack.InstallAsync(pack,
+            string.IsNullOrWhiteSpace(name) ? pack.Name : name!, services.Config.GameRoot, progress,
+            System.Threading.CancellationToken.None, services.Config.SelectedVersion);
+        ModPack.Cleanup(pack);
+
+        Console.WriteLine(result.Message);
+        foreach (var note in result.Notes) Console.WriteLine($"  · {note}");
+        return result.Ok ? 0 : 1;
     }
 
     private static void PrintCheck(ModServices services)

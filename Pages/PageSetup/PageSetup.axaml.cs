@@ -26,8 +26,9 @@ public partial class PageSetup : UserControl, IRefreshablePage
 
         this.FindControl<TextBlock>("AboutText")!.Text =
             $"Qingyao {ModBase.AppVersion}（Avalonia 迁移版）。\n" +
+            $"启动器文件夹：{ModBase.HomeDir}\n" +
             $"数据目录：{ModBase.DataDir}\n" +
-            $"配置文件：{ModBase.ConfigPath}（与 PySide6 版共用同一份配置）\n" +
+            $"配置文件：{ModBase.ConfigPath}\n" +
             "这一版已完成：账户（离线 / 微软正版 / 外置登录）、版本安装、启动、设置；\n" +
             "主题仍按 config.json 的 appearance.theme 生效（切换界面已移除）；\n" +
             "仍在 Python 版里的：资源与模组下载、联机、音乐。";

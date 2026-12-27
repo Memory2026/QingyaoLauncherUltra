@@ -1,7 +1,18 @@
 # Qingyao（青瑶）Avalonia 版
 
 把原来 Python + PySide6 的启动器重写成 **C# / .NET 10 + Avalonia 12** 的原生桌面程序。
-配置、游戏目录、账号、日志全部沿用 Python 版的路径与 `config.json` 字段，两个版本可以共用同一份数据。
+「启动器文件夹」按 PCL 的口径放在用户主目录：Windows 是 `%USERPROFILE%\.minecraft`，macOS 是 `~/minecraft`；
+同名文件夹已经被别的启动器占用（里面有东西但没有 Qingyao 的 `.qingyao-home` 标记）时，最外层换成 `~/QingyaoLauncher`。
+
+```
+~/minecraft/                 ← 启动器文件夹（游戏也在这里）
+├─ versions/  assets/  libraries/  mods/  config/ …
+└─ .qingyao/                 ← 启动器自己的数据
+   ├─ config.json
+   └─ logs/
+```
+
+旧版的 `~/Library/Application Support/qingyao`（配置）和自定义游戏目录（例如 `~/Qingyao/游戏版本`）会在首次启动时自动搬进新结构，`install_game_dir`、`version_profiles` 里的绝对路径一起改写。
 
 ## 现在能用什么
 
@@ -73,7 +84,7 @@ Qingyao.Avalonia/
 ├─ WinMain.axaml(.cs)         主窗口：标题栏导航 + 页面容器
 ├─ Modules/                   逻辑层（Mod 前缀，全部是静态/无状态入口）
 │  ├─ Base/
-│  │  ├─ ModBase.cs           数据目录、日志目录、版本号（与 Python 版一致）
+│  │  ├─ ModBase.cs           启动器文件夹（.minecraft / minecraft / QingyaoLauncher）、数据目录、旧路径迁移
 │  │  ├─ ModConfig.cs         config.json 读写（未知键原样保留、原子写入）
 │  │  ├─ ModServices.cs       单例容器（HttpClient、日志总线、各模块实例）
 │  │  ├─ ModTheme.cs          四套配色

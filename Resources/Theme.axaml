@@ -62,6 +62,48 @@
         <Setter Property="Background" Value="{DynamicResource QaBaseBrush}" />
     </Style>
 
+    <!-- 搜索框：跟整体黑白线条一致，去掉默认的蓝色高亮边 -->
+    <Style Selector="TextBox">
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Background" Value="{DynamicResource QaBaseBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource QaLineStrongBrush}" />
+    </Style>
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource QaTextBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource QaMutedBrush}" />
+    </Style>
+
+    <!-- 下拉菜单：跟整体圆角细边一致，长列表限高可滚动 -->
+    <Style Selector="MenuFlyoutPresenter">
+        <Setter Property="MaxHeight" Value="300" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="{DynamicResource QaBaseBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource QaLineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="MenuFlyoutPresenter /template/ Border">
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="{DynamicResource QaBaseBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource QaLineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="MenuItem">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="Padding" Value="10,0" />
+    </Style>
+    <Style Selector="MenuItem:selected /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource QaHoverBrush}" />
+    </Style>
+
     <Style Selector="ComboBox">
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="MinHeight" Value="36" />

@@ -46,6 +46,7 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
         var versionSettings = C<Button>("VersionSettingsButton")!;
 
         BuildAccountMenu();
+        WireAccountCardClick();
 
         save.Click += (_, _) => SaveOffline();
         C<TextBox>("UsernameBox")!.KeyDown += (_, e) =>
@@ -105,17 +106,87 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
         C<Button>("AccountMenuButton")!.Flyout = menu;
     }
 
-    private void LoadAvatar()
+    // 账户选择列表：点账户卡的头像 / 名称区域也能展开（和菜单里的「切换账户」等价）
+    private void WireAccountCardClick()
     {
+        void Hook(Control? host)
+        {
+            if (host is null) return;
+            host.PointerPressed += (_, e) =>
+            {
+                if (!e.GetCurrentPoint(host).Properties.IsLeftButtonPressed) return;
+                ToggleAccountList();
+                e.Handled = true;
+            };
+        }
+
+        Hook(C<Image>("AvatarImage")?.Parent as Control);
+        Hook(C<TextBlock>("AccountTitle")?.Parent as Control);
+    }
+
+    private Bitmap? _placeholder;
+
+    /// <summary>占位头像（素材缺失时返回 null，界面就留空）。</summary>
+    private Bitmap? Placeholder()
+    {
+        if (_placeholder is not null) return _placeholder;
         try
         {
             using var stream = AssetLoader.Open(new Uri("avares://Qingyao/Images/face_placeholder.png"));
-            var bitmap = new Bitmap(stream);
-            C<Image>("AvatarImage")!.Source = bitmap;
+            _placeholder = new Bitmap(stream);
         }
         catch
         {
-            // 素材缺失不影响功能
+            _placeholder = null;
+        }
+        return _placeholder;
+    }
+
+    private void LoadAvatar()
+    {
+        // 占位图兜底；真正的皮肤头像在 RefreshAvatarAsync 里换成玩家皮肤的头
+        var image = C<Image>("AvatarImage");
+        if (image is null) return;
+        image.Source = Placeholder();
+        image.Width = 76;
+        image.Height = 76;
+    }
+
+    /// <summary>账户换了就换成这个账户皮肤的头像；拿不到皮肤时保留占位图。</summary>
+    private async System.Threading.Tasks.Task RefreshAvatarAsync()
+    {
+        var image = C<Image>("AvatarImage");
+        if (image is null) return;
+
+        var account = _services.Config.ActiveAccount;
+        if (account is null || string.IsNullOrWhiteSpace(account.Name))
+        {
+            LoadAvatar();
+            return;
+        }
+
+        try
+        {
+            // 正版走 Mojang 档案，外置走自己的认证服务器，离线按离线 UUID 去公共皮肤站找
+            var head = await ModSkin.ResolveHeadAsync(_services.Http, _services.Config, account);
+            if (head is null)
+            {
+                // 换到没有皮肤的账户（离线/外置）时不能留着上一个账户的头
+                LoadAvatar();
+                return;
+            }
+            // 8×8 的头按整数倍放大，像素边缘保持锐利
+            RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.None);
+            image.Width = 72;
+            image.Height = 72;
+            image.Stretch = Stretch.Uniform;
+            image.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+            image.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+            image.Source = head;
+        }
+        catch
+        {
+            // 网络不通就退回占位图
         }
     }
 
@@ -151,6 +222,7 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
         }
 
         C<StackPanel>("AccountListPanel")!.IsVisible = false;
+        _ = RefreshAvatarAsync();
     }
 
     private string ExternalAccountLabel(ModConfig cfg)
@@ -235,6 +307,7 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
         SetStatus($"已保存离线账户 {name}。");
     }
 
+    /// <summary>账户列表：头像 + 名字 + 「正版验证 / 第三方验证 / 离线账户」一行小字，整行可点切换。</summary>
     private void ToggleAccountList()
     {
         var panel = C<StackPanel>("AccountListPanel")!;
@@ -254,18 +327,71 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
 
         foreach (var account in accounts)
         {
-            var modeLabel = account.Mode switch
+            var avatar = new Image
             {
-                "msa" => "微软正版",
-                "external" => "外置登录",
-                _ => "离线",
+                Width = 42,
+                Height = 42,
+                Stretch = Stretch.UniformToFill,
+                Source = Placeholder(),
             };
+            RenderOptions.SetBitmapInterpolationMode(avatar, BitmapInterpolationMode.None);
+
+            var avatarBox = new Border
+            {
+                Width = 42,
+                Height = 42,
+                CornerRadius = new CornerRadius(8),
+                Background = Res("QaSurface2Brush"),
+                BorderBrush = Res("QaLineBrush"),
+                BorderThickness = new Thickness(1),
+                ClipToBounds = true,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Child = avatar,
+            };
+
+            var name = new TextBlock
+            {
+                Text = account.Name,
+                FontSize = 14.5,
+                Foreground = Res("QaTextBrush"),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            var sub = new TextBlock
+            {
+                Text = VerifyLabel(account),
+                FontSize = 12,
+                Margin = new Thickness(0, 2, 0, 0),
+                Foreground = Res("QaMutedBrush"),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+
+            var texts = new StackPanel
+            {
+                Margin = new Thickness(11, 0, 8, 0),
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Children = { name, sub },
+            };
+
+            var grid = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            };
+            Grid.SetColumn(texts, 1);
+            grid.Children.Add(avatarBox);
+            grid.Children.Add(texts);
+
+            var active = account.Id == _services.Config.ActiveAccountId;
             var button = new Button
             {
-                Content = $"{account.Name}（{modeLabel}）",
+                Content = grid,
+                Height = 58,
+                Padding = new Thickness(7, 0),
+                CornerRadius = new CornerRadius(8),
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left,
-                Theme = (ControlTheme?)Application.Current?.Resources["QaButton"],
+                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                Theme = (ControlTheme?)Application.Current?.Resources["QaGhostButton"],
+                Background = active ? Res("QaSurface2Brush") : Brushes.Transparent,
             };
             button.Click += (_, _) =>
             {
@@ -274,16 +400,67 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
                 SetStatus($"已切换到 {account.Name}。");
             };
             panel.Children.Add(button);
+
+            _ = FillAccountAvatarAsync(avatar, account);
         }
 
         panel.IsVisible = true;
     }
 
+    /// <summary>列表里的第二行小字：正版验证 / 第三方验证 + 服务器名 / 离线账户。</summary>
+    private string VerifyLabel(AccountInfo account)
+    {
+        switch (account.Mode)
+        {
+            case "msa":
+                return "正版验证";
+            case "external":
+            {
+                var server = _services.Config.AccountServerName(account.Id);
+                if (string.IsNullOrWhiteSpace(server))
+                {
+                    var root = _services.Config.AccountApiRoot(account.Id);
+                    try { server = string.IsNullOrWhiteSpace(root) ? "" : new Uri(root).Host; }
+                    catch { server = ""; }
+                }
+                return string.IsNullOrWhiteSpace(server) ? "第三方验证" : $"第三方验证 / {server}";
+            }
+            default:
+                return "离线账户";
+        }
+    }
+
+    /// <summary>给列表里的小头像换成该账户皮肤的头；拿不到就保留占位图。</summary>
+    private async System.Threading.Tasks.Task FillAccountAvatarAsync(Image image, AccountInfo account)
+    {
+        try
+        {
+            var head = await ModSkin.ResolveHeadAsync(_services.Http, _services.Config, account);
+            if (head is null) return;
+            Dispatcher.UIThread.Post(() => image.Source = head);
+        }
+        catch
+        {
+            // 网络不通就保持占位图
+        }
+    }
+
+    private static IBrush? Res(string key) => Application.Current?.Resources[key] as IBrush;
+
     // ---------- 启动摘要 / 状态 ----------
     private string SelectedVersion => _services.Config.SelectedVersion;
 
+    /// <summary>启动按钮下面那行小字：显示当前选中的实例名。</summary>
+    private void UpdateLaunchCaption()
+    {
+        var sub = C<TextBlock>("LaunchSubText");
+        if (sub is null) return;
+        sub.Text = SelectedVersion.Length > 0 ? SelectedVersion : "尚未选择版本";
+    }
+
     private void UpdateGameState()
     {
+        UpdateLaunchCaption();
         var running = _services.Game.IsRunning;
         C<Button>("LaunchButton")!.IsVisible = !running;
         C<Button>("StopButton")!.IsVisible = running;
@@ -341,13 +518,25 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
 
     private async Task PickVersionAsync()
     {
-        var owner = TopLevel.GetTopLevel(this) as Window;
-        if (owner is null) return;
+        var shell = WinMain.Current;
+        if (shell is null) return;
+
+        // 整页显示：换掉主窗口内容区，不另开窗口
+        var tcs = new TaskCompletionSource<string?>();
         var dialog = new PageDownloadVersionPicker(_services.Repository, _services.Config);
-        var picked = await dialog.ShowDialog<string?>(owner);
+        dialog.Completed += result =>
+        {
+            tcs.TrySetResult(result);
+            shell.CloseFullPage();
+        };
+        shell.ShowFullPage(dialog);
+
+        var picked = await tcs.Task;
         if (string.IsNullOrWhiteSpace(picked)) return;
         _services.Config.SelectedVersion = picked;
         _services.Config.Save();
+        ModInstance.EnsureCurrent(_services.Config);
+        UpdateLaunchCaption();
         SetStatus($"已选择版本 {picked}。");
     }
 
@@ -360,10 +549,20 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
             return;
         }
 
-        var owner = TopLevel.GetTopLevel(this) as Window;
-        if (owner is null) return;
+        var shell = WinMain.Current;
+        if (shell is null) return;
+
+        // 整页显示：换掉主窗口内容区，不另开窗口
+        var tcs = new TaskCompletionSource<bool>();
         var dialog = new PageInstanceSetup(version, _services.Config);
-        var saved = await dialog.ShowDialog<bool>(owner);
+        dialog.Completed += saved =>
+        {
+            tcs.TrySetResult(saved);
+            shell.CloseFullPage();
+        };
+        shell.ShowFullPage(dialog);
+
+        var saved = await tcs.Task;
         if (saved)
         {
             SetStatus($"{version} 的版本设置已保存。");
@@ -373,6 +572,7 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
     public void OnShown()
     {
         RefreshAccount();
+        UpdateLaunchCaption();
         UpdateGameState();
     }
 }

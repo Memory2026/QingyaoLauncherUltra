@@ -142,7 +142,7 @@ public sealed class ModVersion
         {
             try
             {
-                var json = await _http.GetStringAsync(ManifestUrl).ConfigureAwait(false);
+                var json = await _http.GetStringAsync(ModMirror.Url(ManifestUrl)).ConfigureAwait(false);
                 manifest = JsonNode.Parse(json) as JsonObject;
                 if (manifest is not null)
                 {

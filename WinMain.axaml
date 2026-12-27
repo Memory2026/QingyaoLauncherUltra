@@ -41,5 +41,23 @@
         <Border Name="ModalLayer" IsVisible="False" Background="#59000000">
             <ContentControl Name="ModalHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
+
+        <!-- 拖入文件时的提示层：松开就把整合包装进来 -->
+        <Border Name="DropHint" IsVisible="False" Margin="12" CornerRadius="14"
+                Background="#F7FFFFFF"
+                BorderBrush="{DynamicResource QaAccentBrush}" BorderThickness="1.5"
+                IsHitTestVisible="False">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                <Image Name="DropIcon" Width="54" Height="54" Stretch="Uniform"
+                       RenderOptions.BitmapInterpolationMode="None" />
+                <TextBlock Name="DropTitle" FontSize="20" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" Text="松开鼠标，直接装这里"
+                           Foreground="{DynamicResource QaTextBrush}" />
+                <TextBlock Name="DropSub" HorizontalAlignment="Center" MaxWidth="520"
+                           TextAlignment="Center" TextWrapping="Wrap"
+                           Foreground="{DynamicResource QaMutedBrush}"
+                           Text="支持 CurseForge / Modrinth 整合包、.zip 整合包和单个 .jar 模组" />
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

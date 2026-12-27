@@ -98,12 +98,18 @@ public sealed class ModLaunch
             return "这个版本还没装完整（缺少客户端 jar）：请到「游戏版本下载」重新安装一次。";
         }
 
+        // 版本隔离：这个版本的游戏目录是 versions/<版本>，第一次用时把老内容复制进去
+        ModInstance.EnsureSeeded(cfg, versionId);
+        var instanceDir = ModInstance.Dir(gameRoot, versionId);
+
         LaunchPlan plan;
         try
         {
+            var quickPlay = ModLaunchSettings.QuickPlayArguments(settings.Server, detail.JavaMajor);
             plan = await ModLaunchBuilder.BuildAsync(_services.Repository, gameRoot, versionId,
                 account.Name, account.Uuid, settings.MemoryMb, java.ExePath, settings.JvmArguments,
-                accessToken, userType, xuid, preJvm).ConfigureAwait(false);
+                accessToken, userType, xuid, preJvm,
+                settings.InitialMemoryMb, settings.WindowTitle, quickPlay, instanceDir).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -114,6 +120,8 @@ public sealed class ModLaunch
         {
             _services.Game.Start(plan);
             cfg.SelectedVersion = versionId;
+            ModInstance.EnsureCurrent(cfg);
+            ModLaunchSettings.BumpLaunchCount(cfg, versionId);
             cfg.Save();
             return null;
         }

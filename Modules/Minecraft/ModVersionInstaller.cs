@@ -113,7 +113,7 @@ public sealed class Downloader
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(task.TargetPath)!);
                 var tmp = task.TargetPath + ".part";
-                using (var response = await _http.GetAsync(task.Url, HttpCompletionOption.ResponseHeadersRead, ct)
+                using (var response = await _http.GetAsync(ModMirror.Url(task.Url), HttpCompletionOption.ResponseHeadersRead, ct)
                            .ConfigureAwait(false))
                 {
                     response.EnsureSuccessStatusCode();
@@ -197,7 +197,7 @@ public sealed class ModVersionInstaller
         var jsonPath = Path.Combine(versionDir, versionId + ".json");
         if (!File.Exists(jsonPath))
         {
-            var json = await _http.GetStringAsync(entry.Url, ct).ConfigureAwait(false);
+            var json = await _http.GetStringAsync(ModMirror.Url(entry.Url), ct).ConfigureAwait(false);
             await File.WriteAllTextAsync(jsonPath, json, ct).ConfigureAwait(false);
         }
 

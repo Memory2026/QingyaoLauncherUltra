@@ -23,6 +23,15 @@
             <SolidColorBrush x:Key="QaOkBrush" Color="#2F7D4F" />
             <SolidColorBrush x:Key="QaErrorBrush" Color="#A33A2E" />
 
+            <!-- 强调色統一成中性深灰：滑块、勾选、选中态不再出现系统蓝 -->
+            <Color x:Key="SystemAccentColor">#2B2F33</Color>
+            <Color x:Key="SystemAccentColorLight1">#3A3F44</Color>
+            <Color x:Key="SystemAccentColorLight2">#4A5055</Color>
+            <Color x:Key="SystemAccentColorLight3">#5C6369</Color>
+            <Color x:Key="SystemAccentColorDark1">#1F2226</Color>
+            <Color x:Key="SystemAccentColorDark2">#171A1D</Color>
+            <Color x:Key="SystemAccentColorDark3">#101214</Color>
+
             <ControlTheme x:Key="QaButton" TargetType="Button">
                 <Setter Property="Background" Value="{DynamicResource QaSurfaceBrush}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource QaLineStrongBrush}" />
@@ -51,6 +60,13 @@
                         </Border>
                     </ControlTemplate>
                 </Setter>
+                <Style Selector="^ /template/ Border#Root">
+                    <Setter Property="Transitions">
+                        <Transitions>
+                            <BrushTransition Property="Background" Duration="0:0:0.14" />
+                        </Transitions>
+                    </Setter>
+                </Style>
                 <Style Selector="^:pointerover /template/ Border#Root">
                     <Setter Property="Background" Value="{DynamicResource QaHoverBrush}" />
                 </Style>
@@ -71,6 +87,20 @@
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Style Selector="^:pointerover /template/ Border#Root">
                     <Setter Property="Background" Value="{DynamicResource QaAccentHoverBrush}" />
+                </Style>
+            </ControlTheme>
+
+            <!-- 启动按钮：浅底细描边、圆角大块，主标 + 当前实例两行居中 -->
+            <ControlTheme x:Key="QaLaunchButton" TargetType="Button" BasedOn="{StaticResource QaButton}">
+                <Setter Property="Background" Value="{DynamicResource QaSurface2Brush}" />
+                <Setter Property="BorderBrush" Value="#BFC6D0" />
+                <Setter Property="BorderThickness" Value="1.2" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Height" Value="68" />
+                <Setter Property="Padding" Value="16,0" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Style Selector="^:pointerover /template/ Border#Root">
+                    <Setter Property="Background" Value="{DynamicResource QaHoverBrush}" />
                 </Style>
             </ControlTheme>
 

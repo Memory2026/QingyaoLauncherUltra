@@ -22,7 +22,7 @@ if exist README.md copy /y README.md "%OUT%\README.md" >nul
 
 echo.
 echo ==> 完成：%OUT%\Qingyao.exe
-echo     双击即可运行，配置与游戏目录沿用 %%APPDATA%%\qingyao 与 .minecraft 结构。
+echo     双击即可运行；启动器文件夹按 PCL 口径放在 %%USERPROFILE%%\.minecraft（被占用则 %%USERPROFILE%%\QingyaoLauncher）。
 goto :eof
 
 :fail

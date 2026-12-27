@@ -31,8 +31,15 @@ public static class ModLaunchBuilder
         string accessToken = "0",
         string userType = "legacy",
         string xuid = "0",
-        IReadOnlyList<string>? preJvmArguments = null)
+        IReadOnlyList<string>? preJvmArguments = null,
+        int initialMemoryMb = 0,
+        string windowTitle = "",
+        IReadOnlyList<string>? extraGameArguments = null,
+        string? instanceDir = null)
     {
+        // PCL 的版本隔离：游戏读写的目录是 versions/<版本>，公共库仍在 gameRoot
+        var gameDir = string.IsNullOrWhiteSpace(instanceDir) ? gameRoot : instanceDir!.Trim();
+        Directory.CreateDirectory(gameDir);
         var detail = await repo.LoadDetailAsync(gameRoot, versionId).ConfigureAwait(false);
         var (versionsDir, librariesDir, assetsDir, _) = ModVersion.Dirs(gameRoot);
         var versionDir = Path.Combine(versionsDir, detail.VersionDirName);
@@ -79,8 +86,8 @@ public static class ModLaunchBuilder
         var variables = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["auth_player_name"] = username,
-            ["version_name"] = versionId,
-            ["game_directory"] = gameRoot,
+            ["version_name"] = string.IsNullOrWhiteSpace(windowTitle) ? versionId : windowTitle.Trim(),
+            ["game_directory"] = gameDir,
             ["assets_root"] = assetsDir,
             ["game_assets"] = Path.Combine(assetsDir, "virtual", "legacy"),
             ["assets_index_name"] = detail.AssetsIndexId,
@@ -118,7 +125,8 @@ public static class ModLaunchBuilder
 
         // 内存参数放在最前面（-XstartOnFirstThread 之后仍有效）
         jvm.Insert(0, $"-Xmx{memoryMb}m");
-        jvm.Insert(0, $"-Xms{Math.Max(512, memoryMb / 2)}m");
+        var xms = initialMemoryMb > 0 ? Math.Clamp(initialMemoryMb, 512, memoryMb) : Math.Max(512, memoryMb / 2);
+        jvm.Insert(0, $"-Xms{xms}m");
 
         if (!string.IsNullOrWhiteSpace(extraJvmArguments))
         {
@@ -164,7 +172,7 @@ public static class ModLaunchBuilder
                 gameArgs = new List<string>
                 {
                     "--username", username, "--version", versionId,
-                    "--gameDir", gameRoot, "--assetsDir", assetsDir,
+                    "--gameDir", gameDir, "--assetsDir", assetsDir,
                     "--assetIndex", detail.AssetsIndexId, "--uuid", uuid,
                     "--accessToken", string.IsNullOrEmpty(accessToken) ? "0" : accessToken,
                     "--userType", userType,
@@ -177,9 +185,11 @@ public static class ModLaunchBuilder
             args.Insert(0, "-XstartOnFirstThread");
         args.Add(detail.MainClass);
         args.AddRange(gameArgs);
+        if (extraGameArguments is { Count: > 0 })
+            args.AddRange(extraGameArguments);
 
         var summary = $"Java {javaExe}\n内存 -Xmx{memoryMb}m\n库 {classpath.Count} 个\n主类 {detail.MainClass}";
-        return new LaunchPlan(javaExe, args, gameRoot, versionId, summary);
+        return new LaunchPlan(javaExe, args, gameDir, versionId, summary);
     }
 
     private static IEnumerable<string> ExpandArguments(JsonArray array, FeatureSet features)

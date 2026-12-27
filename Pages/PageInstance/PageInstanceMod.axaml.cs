@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Net.Http;
+using System.Text.Json;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -30,6 +32,11 @@ public partial class PageInstanceMod : UserControl
         C<Button>("RefreshModsButton")!.Click += (_, _) => Refresh();
         C<Button>("InstallModButton")!.Click += async (_, _) => await InstallAsync();
         C<Button>("OpenModsDirButton")!.Click += (_, _) => OpenModsDir();
+        C<Button>("ModSearchButton")!.Click += async (_, _) => await SearchAsync();
+        C<TextBox>("ModSearchBox")!.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Enter) await SearchAsync();
+        };
 
         Refresh();
     }
@@ -40,7 +47,7 @@ public partial class PageInstanceMod : UserControl
     {
         get
         {
-            var dir = Path.Combine(_services.Config.GameRoot, "mods");
+            var dir = Path.Combine(ModInstance.Current(_services.Config), "mods");
             Directory.CreateDirectory(dir);
             return dir;
         }
@@ -227,6 +234,183 @@ public partial class PageInstanceMod : UserControl
         catch (Exception ex)
         {
             C<TextBlock>("ModsStatus")!.Text = $"打开失败：{ex.Message}";
+        }
+    }
+
+    // ---------- Modrinth 在线搜索 / 下载 ----------
+    private string GameVersion => string.IsNullOrWhiteSpace(_services.Config.SelectedVersion)
+        ? "1.21.1"
+        : _services.Config.SelectedVersion;
+
+    private void SetSearchStatus(string text) => C<TextBlock>("ModSearchStatus")!.Text = text;
+
+    private static string Human(long n) => n >= 1_000_000
+        ? (n / 1_000_000d).ToString("0.#", CultureInfo.InvariantCulture) + "M"
+        : n >= 1_000 ? (n / 1_000d).ToString("0.#", CultureInfo.InvariantCulture) + "k" : n.ToString(CultureInfo.InvariantCulture);
+
+    private async Task SearchAsync()
+    {
+        var query = (C<TextBox>("ModSearchBox")!.Text ?? "").Trim();
+        if (query.Length == 0)
+        {
+            SetSearchStatus("先输一个模组名字。");
+            return;
+        }
+
+        var button = C<Button>("ModSearchButton")!;
+        button.IsEnabled = false;
+        SetSearchStatus($"正在 Modrinth 上搜「{query}」…");
+
+        try
+        {
+            var url = "https://api.modrinth.com/v2/search?limit=12&query=" + Uri.EscapeDataString(query)
+                      + "&facets=" + Uri.EscapeDataString("[[\"project_type:mod\"]]");
+            var json = await _services.Http.GetStringAsync(url);
+            using var doc = JsonDocument.Parse(json);
+            var hits = doc.RootElement.GetProperty("hits").EnumerateArray().ToList();
+
+            var list = C<StackPanel>("ModResultList")!;
+            list.Children.Clear();
+            C<ScrollViewer>("ModResultScroll")!.IsVisible = hits.Count > 0;
+
+            if (hits.Count == 0)
+            {
+                SetSearchStatus("没搜到相关模组，换个关键词试试。");
+                return;
+            }
+
+            foreach (var hit in hits)
+            {
+                var id = hit.GetProperty("project_id").GetString() ?? "";
+                var slug = hit.TryGetProperty("slug", out var sl) ? sl.GetString() ?? "" : "";
+                var title = hit.GetProperty("title").GetString() ?? "未命名";
+                var desc = hit.GetProperty("description").GetString() ?? "";
+                var author = hit.GetProperty("author").GetString() ?? "";
+                var downloads = hit.TryGetProperty("downloads", out var dl) ? dl.GetInt64() : 0;
+                list.Children.Add(BuildResultRow(id, slug, title, desc, author, downloads));
+            }
+
+            SetSearchStatus($"找到 {hits.Count} 个结果 · 下载目标：mods 目录，优先匹配 {GameVersion}。");
+        }
+        catch (Exception ex)
+        {
+            SetSearchStatus($"搜索失败：{ex.Message}");
+        }
+        finally
+        {
+            button.IsEnabled = true;
+        }
+    }
+
+    private Control BuildResultRow(string id, string slug, string title, string desc, string author, long downloads)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+
+        var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, Foreground = Brush("QaTextBrush") });
+        text.Children.Add(new TextBlock
+        {
+            Text = $"{author} · ↓{Human(downloads)} · {desc}",
+            Classes = { "dim" },
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 560,
+        });
+        grid.Children.Add(text);
+
+        var download = new Button
+        {
+            Content = "下载",
+            Theme = Application.Current?.Resources["QaGhostButton"] as ControlTheme,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0),
+        };
+        Grid.SetColumn(download, 1);
+        download.Click += async (_, _) => await DownloadModAsync(id, slug, title, download);
+        grid.Children.Add(download);
+
+        return new Border
+        {
+            Padding = new Thickness(10, 6),
+            CornerRadius = new CornerRadius(8),
+            Margin = new Thickness(0, 0, 0, 2),
+            Child = grid,
+        };
+    }
+
+    private static IBrush? Brush(string key) => Application.Current?.Resources[key] as IBrush;
+
+    private async Task DownloadModAsync(string projectId, string slug, string title, Button button)
+    {
+        button.IsEnabled = false;
+        button.Content = "…";
+        SetSearchStatus($"正在找 {title} 的适配版本…");
+
+        try
+        {
+            // 先按当前游戏版本挑，挑不到就退回这个模组最新的一个文件
+            var candidates = new[]
+            {
+                $"https://api.modrinth.com/v2/project/{projectId}/version?game_versions=%5B%22{Uri.EscapeDataString(GameVersion)}%22%5D",
+                $"https://api.modrinth.com/v2/project/{projectId}/version",
+            };
+
+            JsonDocument? picked = null;
+            foreach (var url in candidates)
+            {
+                try
+                {
+                    var json = await _services.Http.GetStringAsync(url);
+                    var doc = JsonDocument.Parse(json);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
+                    {
+                        picked = doc;
+                        break;
+                    }
+                    doc.Dispose();
+                }
+                catch { /* 换下一个来源 */ }
+            }
+
+            if (picked is null)
+            {
+                SetSearchStatus($"{title} 没有可下载的文件。");
+                return;
+            }
+
+            using (picked)
+            {
+                var version = picked.RootElement[0];
+                var files = version.GetProperty("files").EnumerateArray().ToList();
+                var file = files.FirstOrDefault(f => f.TryGetProperty("primary", out var p) && p.GetBoolean());
+                if (file.ValueKind == JsonValueKind.Undefined) file = files.FirstOrDefault();
+                if (file.ValueKind == JsonValueKind.Undefined)
+                {
+                    SetSearchStatus($"{title} 这个版本没有附带 jar。");
+                    return;
+                }
+
+                var fileName = file.GetProperty("filename").GetString() ?? $"{slug}.jar";
+                var downloadUrl = file.GetProperty("url").GetString() ?? "";
+                var versionName = version.TryGetProperty("version_number", out var vn) ? vn.GetString() ?? "" : "";
+
+                var target = Path.Combine(ModsDir, fileName);
+                var temp = target + ".part";
+                SetSearchStatus($"正在下载 {fileName}（{versionName}）…");
+
+                var bytes = await _services.Http.GetByteArrayAsync(downloadUrl);
+                await File.WriteAllBytesAsync(temp, bytes);
+                File.Move(temp, target, overwrite: true);
+
+                SetSearchStatus($"已下载 {fileName} 到 mods 目录（{bytes.Length / 1024 / 1024d:0.0} MB），共 {bytes.Length:N0} 字节。");
+                button.Content = "已下载";
+                Refresh();
+            }
+        }
+        catch (Exception ex)
+        {
+            SetSearchStatus($"下载失败：{ex.Message}");
+            button.IsEnabled = true;
+            button.Content = "下载";
         }
     }
 

@@ -44,17 +44,28 @@
                     <StackPanel Spacing="12">
                         <TextBlock Text="启动" Classes="h2" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <Button Grid.Column="0" Name="LaunchButton" Content="启动游戏"
-                                    Theme="{StaticResource QaPrimaryButton}" HorizontalAlignment="Stretch" />
+                            <Button Grid.Column="0" Name="LaunchButton" Theme="{StaticResource QaLaunchButton}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center">
+                                <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Name="LaunchText" Text="启动游戏" FontSize="19" FontWeight="SemiBold"
+                                               HorizontalAlignment="Center"
+                                               Foreground="{DynamicResource QaTextBrush}" />
+                                    <TextBlock Name="LaunchSubText" Text="" FontSize="11.5"
+                                               HorizontalAlignment="Center"
+                                               Foreground="{DynamicResource QaMutedBrush}" />
+                                </StackPanel>
+                            </Button>
                             <Button Grid.Column="1" Name="StopButton" Content="停止" Width="110"
                                     Theme="{StaticResource QaButton}" IsVisible="False" />
                         </Grid>
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <Button Name="PickVersionButton" Content="选择版本" Width="150"
-                                    Theme="{StaticResource QaButton}" />
-                            <Button Name="VersionSettingsButton" Content="版本设置" Width="150"
-                                    Theme="{StaticResource QaButton}" />
-                        </StackPanel>
+                        <!-- 版本选择 / 版本设置：对半分 -->
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button Grid.Column="0" Name="PickVersionButton" Content="选择版本"
+                                    Theme="{StaticResource QaButton}" HorizontalAlignment="Stretch" />
+                            <Button Grid.Column="1" Name="VersionSettingsButton" Content="版本设置"
+                                    Theme="{StaticResource QaButton}" HorizontalAlignment="Stretch" />
+                        </Grid>
                         <TextBlock Name="LaunchStatus" Classes="dim" TextWrapping="Wrap" Text="" />
                     </StackPanel>
                 </Border>
