@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Qingyao.PageDownloadDetail">
+    <Grid RowDefinitions="*,Auto">
+        <ScrollViewer Name="DetailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="6,0,10,12" Spacing="14">
+                <Button Name="BackButton" Theme="{StaticResource QaGhostButton}"
+                        HorizontalAlignment="Left" Height="30" Padding="4,0" Content="‹ 返回" />
+
+                <StackPanel Spacing="6" HorizontalAlignment="Center" Margin="0,2,0,0">
+                    <Border Name="HeroIcon" Width="72" Height="72" CornerRadius="0"
+                            HorizontalAlignment="Center" Background="Transparent">
+                        <Image Name="HeroBlock" Width="66" Height="66" Stretch="Uniform" />
+                    </Border>
+                    <Grid HorizontalAlignment="Center">
+                        <TextBlock Name="HeroId" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                   Cursor="Hand" ToolTip.Tip="点一下可以改实例名" />
+                        <TextBox Name="NameBox" IsVisible="False" FontSize="22" FontWeight="SemiBold"
+                                 Width="320" HorizontalContentAlignment="Center" Padding="10,2" />
+                    </Grid>
+                    <TextBlock Name="NameHint" FontSize="11.5" TextWrapping="Wrap" MaxWidth="440"
+                               TextAlignment="Center" HorizontalAlignment="Center" IsVisible="False" />
+                    <TextBlock Name="HeroType" Classes="dim" HorizontalAlignment="Center" />
+                </StackPanel>
+                <Border Height="1" Width="240" Background="{DynamicResource QaLineBrush}" HorizontalAlignment="Center" />
+
+                <StackPanel Spacing="6">
+                    <TextBlock Text="下载源" Classes="dim" Margin="4,0,0,0" />
+                    <StackPanel Name="SourceHost" Spacing="8" />
+                </StackPanel>
+
+                <StackPanel Spacing="8">
+                    <TextBlock Text="模组加载器" Classes="dim" Margin="4,0,0,0" />
+                    <StackPanel Name="LoadersHost" Spacing="8" />
+                </StackPanel>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="1" Background="{DynamicResource QaBaseBrush}"
+                BorderThickness="0,1,0,0" BorderBrush="{DynamicResource QaLineBrush}" Padding="6,10,10,4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <StackPanel Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Name="StatusText" Classes="dim" TextWrapping="Wrap"
+                               Text="默认安装纯净原版；选好加载器后点「确认下载」。" />
+                    <ProgressBar Name="InstallProgress" Minimum="0" Maximum="1" Value="0" Height="3" IsVisible="False" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Name="CancelButton" Content="取消" Theme="{StaticResource QaButton}" Width="88" Height="36" />
+                    <Button Name="ConfirmButton" Content="确认下载" Theme="{StaticResource QaPrimaryButton}" Width="120" Height="40" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
