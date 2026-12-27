@@ -173,9 +173,11 @@ public partial class PageModPackDrop : UserControl, IBuiltinModal
         bar.IsVisible = true;
         bar.Value = 0;
 
+        var job = ModDownloads.Begin(_pack.Name.Length > 0 ? _pack.Name : "整合包", "整合包安装");
         var progress = new Progress<InstallProgress>(p =>
         {
             if (p.Total > 0) bar.Value = Math.Clamp((double)p.Done / p.Total, 0, 1);
+            ModDownloads.Report(job, p);
             status.Text = p.Message.Length > 0 ? p.Message : $"{p.Stage}：{p.Done}/{p.Total}";
         });
 
@@ -188,6 +190,9 @@ public partial class PageModPackDrop : UserControl, IBuiltinModal
         bar.IsVisible = false;
         _busy = false;
         ModPack.Cleanup(_pack);
+        ModDownloads.Finish(job, result.Ok, result.Message);
+        if (result.Ok) ModNotify.Success($"{name} 安装成功！", "整合包已就绪");
+        else ModNotify.Error($"{name} 安装失败", result.Message);
 
         status.Text = result.Notes.Count > 0
             ? result.Message + "\n" + string.Join("\n", result.Notes)

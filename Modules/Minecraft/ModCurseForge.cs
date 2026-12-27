@@ -19,7 +19,7 @@ public static class ModCurseForge
     public const string IdPrefix = "cf";
 
     /// <summary>用户提供的 CurseForge API Key（写进请求头 x-api-key）。</summary>
-    public const string ApiKey = "CurseForge_API_Key";
+    public const string ApiKey = "$2a$10$OeP2/5lw0Tcp2EpJ74e22eAqDUqLCyqI2KgUSZpB3Rjc6EAwZ2NY2";
 
     private static readonly HttpClient Http = Create();
 

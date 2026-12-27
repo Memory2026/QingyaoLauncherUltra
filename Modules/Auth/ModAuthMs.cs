@@ -59,6 +59,19 @@ public static class ModAuthMs
             int.TryParse(node["expires_in"]?.ToString(), out var expires) ? expires : 900);
     }
 
+    /// <summary>
+    /// 登录网页地址：在 verification_uri 后面挂 otc=授权码，微软页面会直接把码填进输入框
+    /// （实测 https://www.microsoft.com/link?otc=XXXX 打开后输入框里已经是这个码）。
+    /// </summary>
+    public static string DeviceCodeUrl(DeviceCodeInfo? code)
+    {
+        const string fallback = "https://www.microsoft.com/link";
+        var uri = string.IsNullOrEmpty(code?.VerificationUri) ? fallback : code!.VerificationUri;
+        if (string.IsNullOrEmpty(code?.UserCode)) return uri;
+        var separator = uri.Contains('?') ? '&' : '?';
+        return $"{uri}{separator}otc={Uri.EscapeDataString(code!.UserCode)}";
+    }
+
     /// <summary>轮询授权结果，成功返回令牌；用户取消返回 null。</summary>
     public static async Task<(string AccessToken, string RefreshToken, int ExpiresIn)?> PollForTokenAsync(
         HttpClient http, string clientId, DeviceCodeInfo code,

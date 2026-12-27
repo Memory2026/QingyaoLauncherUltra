@@ -71,7 +71,7 @@ public partial class PageLoginMs : UserControl
             ShowCode(_deviceCode.UserCode);
             this.FindControl<TextBlock>("AltText")!.Text =
                 $"你也可以用其他设备打开 {_deviceCode.VerificationUri} 并输入上述授权码。";
-            SetStatus("请在网页里输入上面的授权码并完成微软账号登录，这里会自动等待结果。");
+            SetStatus("登录网页会自动打开并填好授权码，点「允许存取」后登录微软账号，这里会等待结果。");
 
             await CopyCodeAsync(false);   // PCL 的做法：拿到码就自动复制
             OpenBrowser();
@@ -122,35 +122,56 @@ public partial class PageLoginMs : UserControl
         if (block is null) return;
         block.Inlines ??= new InlineCollection();
         block.Inlines.Clear();
-        block.Inlines.Add(new Run { Text = "登录网页将自动开启，请在网页中输入授权码 " });
+        block.Inlines.Add(new Run { Text = "登录网页将自动开启，并把授权码替你填好： " });
         block.Inlines.Add(new Run
         {
             Text = code,
             FontWeight = FontWeight.SemiBold,
             FontFamily = new FontFamily("Menlo, Consolas, monospace"),
         });
-        block.Inlines.Add(new Run { Text = "（已自动复制）。" });
+        block.Inlines.Add(new Run { Text = "（已复制到剪贴板，也已填入网页）。" });
     }
 
-    private async Task CopyCodeAsync(bool announce)
+    // 复制要放在 UI 线程做（登录链路里用了 ConfigureAwait(false)），并回读校验一次，
+    // 剪贴板偶尔被别的程序占着，失败了重试几次。
+    private async Task<bool> CopyCodeAsync(bool announce)
     {
         var code = _deviceCode?.UserCode;
-        if (string.IsNullOrEmpty(code)) return;
-        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        if (clipboard is not null) await clipboard.SetTextAsync(code);
-        if (announce) SetStatus("授权码已复制到剪贴板。");
+        if (string.IsNullOrEmpty(code)) return false;
+
+        var ok = await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is null) return false;
+            for (var i = 0; i < 3; i++)
+            {
+                try
+                {
+                    await clipboard.SetTextAsync(code);
+                    var back = await clipboard.TryGetTextAsync();
+                    if (string.Equals(back, code, StringComparison.Ordinal)) return true;
+                }
+                catch { /* 剪贴板被占用，等一下再试 */ }
+                await Task.Delay(120);
+            }
+            return false;
+        });
+
+        if (announce)
+            SetStatus(ok ? "授权码已再次复制到剪贴板。" : "复制失败，请手动选中上面的授权码复制。");
+        return ok;
     }
 
     private void OpenBrowser()
     {
-        var url = _deviceCode?.VerificationUri ?? "https://www.microsoft.com/link";
+        var url = ModAuthMs.DeviceCodeUrl(_deviceCode);
         try
         {
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
-            SetStatus($"自动打开浏览器失败，请手动访问 {url}。（{ex.Message}）");
+            SetStatus($"自动打开浏览器失败，请手动访问 {url} 并输入 {_deviceCode?.UserCode}。（{ex.Message}）");
         }
     }
 

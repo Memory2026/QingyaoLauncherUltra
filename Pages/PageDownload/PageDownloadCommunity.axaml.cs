@@ -753,10 +753,11 @@ public partial class PageDownloadCommunity : UserControl
         var preferred = _services.Config.SelectedVersion;
         var first = _detailFiles.FirstOrDefault(f => f.GameVersions.Contains(preferred)) ?? _detailFiles[0];
         if (first.GameVersions.Length > 0) _openGroups.Add(first.GameVersions[0]);
+        _openGroups.Add("__selected");   // 「所选版本」一开始就展开，一眼看到能装的那个
 
         BuildDetailFilters();
         RenderDetail();
-        status.Text = $"共 {_detailFiles.Count} 个版本文件。点版本行直接下载到当前实例目录。";
+        status.Text = $"共 {_detailFiles.Count} 个版本文件。点版本行先选保存位置，默认是当前实例的目录。";
     }
 
     private void BuildDetailChips(CommunityHit hit)
@@ -1252,6 +1253,57 @@ public partial class PageDownloadCommunity : UserControl
             return;
         }
 
+        // ── PCL 的「所选版本」：当前实例的 MC 版本 + 加载器对应的那个文件，单独置顶 ──
+        var instMc = ModInstance.MinecraftVersion(_services.Config);
+        var instLoader = ModInstance.LoaderKind(_services.Config);
+        if (instMc.Length > 0)
+        {
+            var best = list
+                .Where(f => f.GameVersions.Any(g =>
+                    string.Equals(g, instMc, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(MajorOf(g), instMc, StringComparison.OrdinalIgnoreCase)))
+                .Where(f => instLoader is "" or "none" || f.Loaders.Contains(instLoader, StringComparer.OrdinalIgnoreCase))
+                .OrderByDescending(f => f.Published)
+                .FirstOrDefault();
+            if (best is not null)
+            {
+                var loaderText = instLoader is "" or "none" ? "原版" : LoaderLabel(instLoader);
+                var open = _openGroups.Contains("__selected");
+                var panel = new StackPanel { Spacing = 0 };
+                panel.Children.Add(MakeSelectedHeader($"所选版本：{loaderText} {instMc}", open, () =>
+                {
+                    if (!_openGroups.Remove("__selected")) _openGroups.Add("__selected");
+                    RenderDetail();
+                }));
+                if (open)
+                {
+                    panel.Children.Add(new Border
+                    {
+                        Margin = new Thickness(10, 0, 10, 4),
+                        Child = MakeFileRow(best),
+                    });
+                }
+                body.Children.Add(panel);
+            }
+        }
+
+        // ── 必要前置资源：放在版本列表上方，跟 PCL 一样先看前置再挑文件 ──
+        var depIds = list.SelectMany(f => f.RequiredProjectIds).Distinct().ToArray();
+        if (depIds.Length > 0)
+        {
+            var cards = depIds
+                .Select(id => _depHits.TryGetValue(id, out var dep) ? dep : null)
+                .Where(dep => dep is not null)
+                .Select(dep => dep!)
+                .ToList();
+            if (cards.Count > 0)
+            {
+                body.Children.Add(SectionLabel($"必要前置资源（{cards.Count}）"));
+                foreach (var dep in cards) body.Children.Add(MakeDepCard(dep));
+                body.Children.Add(new Border { Height = 8 });
+            }
+        }
+
         // 一级分组：按大版本（26.4-rc-2 / 26.4-snapshot-8 都归到 26.4）
         var groups = new List<(string Key, List<CommunityFile> Items)>();
         foreach (var f in list)
@@ -1384,6 +1436,45 @@ public partial class PageDownloadCommunity : UserControl
         Classes = { "dim" },
         Margin = new Thickness(10, 10, 0, 4),
     };
+
+    /// <summary>「所选版本」行：PCL 详情页顶部那条高亮折叠行，装的是当前实例真正能用的文件。</summary>
+    private Control MakeSelectedHeader(string text, bool open, Action onToggle)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Height = 42 };
+        grid.Children.Add(new TextBlock
+        {
+            Text = text,
+            FontSize = 12.5,
+            FontWeight = FontWeight.SemiBold,
+            Margin = new Thickness(12, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var chev = Chevron(open);
+        Grid.SetColumn(chev, 1);
+        grid.Children.Add(chev);
+
+        var row = new Button
+        {
+            Content = grid,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
+        };
+        row.Click += (_, _) => onToggle();
+
+        return new Border
+        {
+            Margin = new Thickness(4, 6, 4, 2),
+            CornerRadius = new CornerRadius(8),
+            Background = Res("QaSurface2Brush") as IBrush,
+            BorderBrush = Res("QaLineBrush") as IBrush,
+            BorderThickness = new Thickness(1),
+            Child = row,
+        };
+    }
 
     /// <summary>「必要前置资源」卡片：点进去看这个前置库自己的详情。</summary>
     private Control MakeDepCard(CommunityHit dep)
@@ -1578,16 +1669,20 @@ public partial class PageDownloadCommunity : UserControl
         return row;
     }
 
-    /// <summary>点版本 → 直接落到当前实例对应的目录（PCL 那样点完就下）。</summary>
+    /// <summary>
+    /// 点版本行（PCL 的做法）：先弹保存位置，默认落在当前实例的对应目录；
+    /// 保存路径定了以后，如果这个模组还有必需前置，再浮出确认卡片问怎么装。
+    /// </summary>
     private async Task SaveAndDownloadAsync(CommunityFile file)
     {
         var status = this.FindControl<TextBlock>("DetailStatus")!;
         var dir = System.IO.Path.Combine(ModInstance.Current(_services.Config), ModCommunity.TargetDir(_detailKind));
-        string path;
+
+        string? path;
         try
         {
             System.IO.Directory.CreateDirectory(dir);
-            path = UniquePath(System.IO.Path.Combine(dir, file.FileName));
+            path = await PickSavePathAsync(file, dir).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -1595,11 +1690,43 @@ public partial class PageDownloadCommunity : UserControl
             return;
         }
 
+        if (path is null)
+        {
+            status.Text = "已取消保存。";
+            return;
+        }
+
+        // 本体之外的前置：只对「模组/光影/资源包」这类需要依赖的东西问一次
+        var depIds = file.RequiredProjectIds;
+        var installDeps = false;
+        if (depIds.Length > 0)
+        {
+            var mc = ModInstance.MinecraftVersion(_services.Config);
+            var loader = ModInstance.LoaderKind(_services.Config);
+            var deps = await DescribeDepsAsync(depIds, mc, loader).ConfigureAwait(true);
+            if (deps.Count > 0)
+            {
+                status.Text = "等你确认前置安装方式…";
+                var choice = await AskInstallConfirmAsync(deps).ConfigureAwait(true);
+                if (choice == InstallConfirmChoice.Cancel)
+                {
+                    status.Text = "已取消安装。";
+                    return;
+                }
+                installDeps = choice == InstallConfirmChoice.InstallWithDeps;
+            }
+        }
+
         status.Text = $"正在下载 {file.FileName} …";
-        var (ok, message) = await ModCommunity.DownloadFileAsync(file, path).ConfigureAwait(true);
+        var job = ModDownloads.Begin(System.IO.Path.GetFileNameWithoutExtension(file.FileName),
+            KindName(_detailKind), file.Size);
+        var feed = new Progress<(long Done, long Total)>(t => ModDownloads.ReportBytes(job, t.Done, t.Total));
+        var (ok, message) = await ModCommunity.DownloadFileAsync(file, path, default, feed).ConfigureAwait(true);
+        ModDownloads.Finish(job, ok, ok ? "下载完成" : message);
         if (!ok)
         {
             status.Text = message;
+            ModNotify.Error("下载失败", $"{file.FileName}：{message}");
             return;
         }
 
@@ -1611,10 +1738,198 @@ public partial class PageDownloadCommunity : UserControl
             status.Text = unpacked
                 ? $"已安装到存档：{ShortPath(note)}（进游戏「单人游戏」里就能看到）"
                 : $"已下载到 {ShortPath(path)}，解压失败：{note}";
+            ModDownloads.Finish(job, unpacked, unpacked ? "已安装到存档" : note);
+            if (unpacked) ModNotify.Success($"{file.FileName} 已安装到存档", "进游戏「单人游戏」就能看到");
+            else ModNotify.Error("存档解压失败", note);
+            return;
+        }
+
+        if (installDeps)
+        {
+            var mc = ModInstance.MinecraftVersion(_services.Config);
+            var loader = ModInstance.LoaderKind(_services.Config);
+            status.Text = "正在安装必需前置…";
+            ModDownloads.SetStage(job, "正在安装必需前置");
+            var (installed, failed) = await InstallDepsAsync(depIds, mc, loader).ConfigureAwait(true);
+            var parts = new List<string>();
+            if (installed.Count > 0) parts.Add($"已装前置 {installed.Count} 个");
+            if (failed.Count > 0) parts.Add($"前置失败 {failed.Count} 个（{string.Join("、", failed)}）");
+            status.Text = $"已保存到 {ShortPath(message)}" + (parts.Count > 0 ? "；" + string.Join("，", parts) : "");
+            ModNotify.Success($"{System.IO.Path.GetFileName(message)} 下载成功！",
+                parts.Count > 0 ? string.Join("，", parts) : "已放进当前实例");
             return;
         }
 
         status.Text = $"已下载到 {ShortPath(message)}";
+        ModNotify.Success($"{System.IO.Path.GetFileName(message)} 下载成功！", "已放进当前实例");
+    }
+
+    /// <summary>弹系统的保存位置对话框，默认目录是实例的 mods / resourcepacks 等。</summary>
+    private async Task<string?> PickSavePathAsync(CommunityFile file, string defaultDir)
+    {
+        var provider = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (provider is null || !provider.CanSave) return UniquePath(System.IO.Path.Combine(defaultDir, file.FileName));
+
+        Avalonia.Platform.Storage.IStorageFolder? start = null;
+        try { start = await provider.TryGetFolderFromPathAsync(new Uri(System.IO.Path.GetFullPath(defaultDir))); } catch { }
+
+        var ext = System.IO.Path.GetExtension(file.FileName);
+        var typeName = _detailKind switch
+        {
+            "resourcepack" => "资源包",
+            "shader" => "光影包",
+            "modpack" => "整合包",
+            "datapack" => "数据包",
+            "world" => "存档",
+            _ => "模组文件",
+        };
+        var types = ext.Length > 1
+            ? new[]
+            {
+                new Avalonia.Platform.Storage.FilePickerFileType(typeName)
+                {
+                    Patterns = new[] { "*" + ext },
+                },
+            }
+            : null;
+
+        var options = new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = "选择保存位置",
+            SuggestedFileName = System.IO.Path.GetFileNameWithoutExtension(file.FileName),
+            SuggestedStartLocation = start,
+            DefaultExtension = ext.Length > 1 ? ext.TrimStart('.') : null,
+            FileTypeChoices = types,
+            ShowOverwritePrompt = true,
+        };
+
+        var picked = await provider.SaveFilePickerAsync(options);
+        var local = picked?.Path.LocalPath;
+        return string.IsNullOrWhiteSpace(local) ? null : local;
+    }
+
+    /// <summary>把前置 id 变成卡片上能显示的行（顺便挑好要下的文件）。</summary>
+    private async Task<List<InstallConfirmDep>> DescribeDepsAsync(string[] depIds, string mc, string loader)
+    {
+        var result = new List<InstallConfirmDep>();
+        var ldr = loader is "" or "none" ? "" : loader;
+
+        foreach (var id in depIds)
+        {
+            _depHits.TryGetValue(id, out var hit);
+            var title = hit?.Title ?? (_depTitles.TryGetValue(id, out var n) ? n : id);
+            var source = ModCurseForge.IsCurseForge(id) ? "CurseForge" : "Modrinth";
+            var fileName = "";
+            try
+            {
+                if (ModCurseForge.IsCurseForge(id))
+                {
+                    var files = await ModCurseForge.FilesAsync(id, mc, ldr).ConfigureAwait(true);
+                    var f = files.FirstOrDefault(x => x.Url is { Length: > 0 } && x.FileName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+                            ?? files.FirstOrDefault(x => x.Url is { Length: > 0 });
+                    fileName = f?.FileName ?? "没有适配当前版本的下载";
+                }
+                else
+                {
+                    var picked = await ModCommunity.PickFileAsync(id, "mod", mc, ldr).ConfigureAwait(true)
+                                 ?? await ModCommunity.PickFileAsync(id, "mod", mc, "").ConfigureAwait(true);
+                    fileName = picked?.FileName ?? "没有适配当前版本的下载";
+                }
+            }
+            catch
+            {
+                fileName = "读取文件失败";
+            }
+            result.Add(new InstallConfirmDep(title, source, fileName));
+        }
+
+        return result;
+    }
+
+    /// <summary>浮出 PCL 那张「安装模组前置确认」卡片，等用户点。</summary>
+    private async Task<InstallConfirmChoice> AskInstallConfirmAsync(IReadOnlyList<InstallConfirmDep> deps)
+    {
+        var shell = WinMain.Current;
+        if (shell is null) return InstallConfirmChoice.InstallWithDeps;
+
+        var tcs = new TaskCompletionSource<InstallConfirmChoice>();
+        var card = new PageInstallConfirm();
+        card.Setup(_detailHit?.Title ?? "这个模组", deps);
+        card.Completed += choice =>
+        {
+            tcs.TrySetResult(choice);
+            shell.CloseBuiltinModal();
+        };
+        shell.ShowBuiltinModal(card);
+        return await tcs.Task.ConfigureAwait(true);
+    }
+
+    /// <summary>把必需前置装到当前实例的对应目录，返回装上的和没装上的名字。</summary>
+    private async Task<(List<string> Installed, List<string> Failed)> InstallDepsAsync(
+        string[] depIds, string mc, string loader)
+    {
+        var installed = new List<string>();
+        var failed = new List<string>();
+        var root = ModInstance.Current(_services.Config);
+        var ldr = loader is "" or "none" ? "" : loader;
+
+        foreach (var id in depIds)
+        {
+            var title = _depHits.TryGetValue(id, out var hit)
+                ? hit.Title
+                : (_depTitles.TryGetValue(id, out var n) ? n : id);
+
+            var kind = _depHits.TryGetValue(id, out var h2) ? ModCommunity.KindOf(h2.ProjectType) : "mods";
+            if (kind.Length == 0) kind = "mods";
+            var dir = System.IO.Path.Combine(root, ModCommunity.TargetDir(kind));
+            System.IO.Directory.CreateDirectory(dir);
+
+            string? url = null;
+            var name = "";
+            try
+            {
+                if (ModCurseForge.IsCurseForge(id))
+                {
+                    var files = await ModCurseForge.FilesAsync(id, mc, ldr).ConfigureAwait(true);
+                    var f = files.FirstOrDefault(x => x.Url is { Length: > 0 } && x.FileName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+                            ?? files.FirstOrDefault(x => x.Url is { Length: > 0 });
+                    if (f is not null)
+                    {
+                        url = f.Url;
+                        name = f.FileName;
+                    }
+                }
+                else
+                {
+                    var picked = await ModCommunity.PickFileAsync(id, "mod", mc, ldr).ConfigureAwait(true)
+                                 ?? await ModCommunity.PickFileAsync(id, "mod", mc, "").ConfigureAwait(true);
+                    if (picked is not null)
+                    {
+                        url = picked.Value.Url;
+                        name = picked.Value.FileName;
+                    }
+                }
+            }
+            catch
+            {
+                // 下面按失败处理
+            }
+
+            if (url is null || url.Length == 0)
+            {
+                failed.Add(title);
+                continue;
+            }
+
+            var target = UniquePath(System.IO.Path.Combine(dir, name));
+            var (ok, message) = await ModCommunity.DownloadFileAsync(
+                new CommunityFile("", "", "", Array.Empty<string>(), Array.Empty<string>(), name, url, 0, 0, DateTime.UtcNow,
+                    Array.Empty<string>(), "release"), target).ConfigureAwait(true);
+            if (ok) installed.Add(title);
+            else failed.Add($"{title}（{message}）");
+        }
+
+        return (installed, failed);
     }
 
     /// <summary>把世界 zip 解成 saves/&lt;名字&gt;/，并去掉 zip 里多包的那一层同名目录。</summary>

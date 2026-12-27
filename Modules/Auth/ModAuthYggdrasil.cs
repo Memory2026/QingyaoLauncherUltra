@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,6 +17,24 @@ public sealed record YggdrasilAccount(
     string Uuid,
     string AccessToken,
     string ClientToken);
+
+/// <summary>认证服务器上的一个游戏角色（同一个号在皮肤站可以有好几个角色）。</summary>
+public sealed record YggdrasilRole(string Name, string Uuid)
+{
+    public string ShortUuid => Uuid.Length > 8 ? Uuid[..8] : Uuid;
+}
+
+/// <summary>一次成功认证的结果：令牌 + 这个号下所有角色，交给界面去挑用哪个。</summary>
+public sealed class YggdrasilSession
+{
+    public required string ApiRoot { get; init; }
+    public required string ServerName { get; init; }
+    public required string AccessToken { get; init; }
+    public required string ClientToken { get; init; }
+    public List<YggdrasilRole> Roles { get; } = new();
+    /// <summary>服务器默认选中的那个角色（可能为空）。</summary>
+    public YggdrasilRole? Selected { get; set; }
+}
 
 /// <summary>
 /// 外置登录（authlib-injector / Yggdrasil API）：向认证服务器登录，拿到 accessToken 与角色档案。
@@ -64,7 +84,21 @@ public static class ModAuthYggdrasil
         }
     }
 
+    /// <summary>只要一个账户（多角色时用服务器默认/first 那个）。</summary>
     public static async Task<YggdrasilAccount> LoginAsync(
+        HttpClient http, string apiRootInput, string username, string password, CancellationToken ct)
+    {
+        var session = await LoginWithRolesAsync(http, apiRootInput, username, password, ct).ConfigureAwait(false);
+        var role = session.Selected ?? session.Roles.FirstOrDefault()
+                   ?? throw new InvalidOperationException("这个账户在该服务器下还没有创建角色，请先在服务器网页上创建角色。");
+        return await PickRoleAsync(http, session, role, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 登录并把这个号下的所有角色都返回；调用方可以拿 roles 让用户挑，
+    /// 再用 <see cref="PickRoleAsync"/> 把令牌切到选中的角色上。
+    /// </summary>
+    public static async Task<YggdrasilSession> LoginWithRolesAsync(
         HttpClient http, string apiRootInput, string username, string password, CancellationToken ct)
     {
         var apiRoot = NormalizeRoot(apiRootInput);
@@ -107,23 +141,87 @@ public static class ModAuthYggdrasil
         var returnedClientToken = json["clientToken"]?.ToString() ?? clientToken;
         if (accessToken.Length == 0) throw new InvalidOperationException("认证服务器没有返回 accessToken。");
 
-        var profile = json["selectedProfile"];
-        string name = profile?["name"]?.ToString() ?? "";
-        string uuid = profile?["id"]?.ToString() ?? "";
-
-        // 没选角色时，挑第一个可用角色
-        if ((name.Length == 0 || uuid.Length == 0) && json["availableProfiles"] is JsonArray profiles && profiles.Count > 0)
+        var serverName = await ProbeServerNameAsync(http, apiRoot, ct).ConfigureAwait(false);
+        var host = Uri.TryCreate(apiRoot, UriKind.Absolute, out var parsed) ? parsed.Host : apiRoot;
+        var session = new YggdrasilSession
         {
-            name = profiles[0]?["name"]?.ToString() ?? "";
-            uuid = profiles[0]?["id"]?.ToString() ?? "";
+            ApiRoot = apiRoot,
+            ServerName = serverName.Length > 0 ? serverName : host,
+            AccessToken = accessToken,
+            ClientToken = returnedClientToken,
+        };
+
+        void AddRole(JsonNode? node)
+        {
+            var n = node?["name"]?.ToString() ?? "";
+            var id = node?["id"]?.ToString() ?? "";
+            if (n.Length == 0 || id.Length == 0) return;
+            var uuid = WithDashes(id);
+            if (session.Roles.Any(r => string.Equals(r.Uuid, uuid, StringComparison.OrdinalIgnoreCase))) return;
+            session.Roles.Add(new YggdrasilRole(n, uuid));
         }
 
-        if (name.Length == 0 || uuid.Length == 0)
+        if (json["availableProfiles"] is JsonArray profiles)
+            foreach (var p in profiles) AddRole(p);
+        if (json["selectedProfile"] is JsonObject selected)
+        {
+            AddRole(selected);
+            var id = WithDashes(selected["id"]?.ToString() ?? "");
+            session.Selected = session.Roles.FirstOrDefault(r =>
+                string.Equals(r.Uuid, id, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (session.Roles.Count == 0)
             throw new InvalidOperationException("这个账户在该服务器下还没有创建角色，请先在服务器网页上创建角色。");
 
-        var serverName = await ProbeServerNameAsync(http, apiRoot, ct).ConfigureAwait(false);
-        var host = new Uri(apiRoot).Host;
-        return new YggdrasilAccount(apiRoot, serverName.Length > 0 ? serverName : host, name, WithDashes(uuid), accessToken, returnedClientToken);
+        return session;
+    }
+
+    /// <summary>
+    /// 把令牌切到指定角色（/authserver/refresh），返回可直接存档的账户。
+    /// 切换失败（有些皮肤站不支持 refresh）就退回用 authenticate 拿到的令牌 + 该角色信息。
+    /// </summary>
+    public static async Task<YggdrasilAccount> PickRoleAsync(
+        HttpClient http, YggdrasilSession session, YggdrasilRole role, CancellationToken ct)
+    {
+        var accessToken = session.AccessToken;
+        var clientToken = session.ClientToken;
+
+        if (session.Selected is null ||
+            !string.Equals(session.Selected.Uuid, role.Uuid, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var body = new JsonObject
+                {
+                    ["accessToken"] = session.AccessToken,
+                    ["clientToken"] = session.ClientToken,
+                    ["selectedProfile"] = new JsonObject
+                    {
+                        ["name"] = role.Name,
+                        ["id"] = role.Uuid.Replace("-", ""),
+                    },
+                    ["requestUser"] = false,
+                };
+                using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+                using var resp = await http.PostAsync(session.ApiRoot + "/authserver/refresh", content, ct)
+                    .ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var json = JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+                    var token = json?["accessToken"]?.ToString() ?? "";
+                    if (token.Length > 0) accessToken = token;
+                    var ct2 = json?["clientToken"]?.ToString() ?? "";
+                    if (ct2.Length > 0) clientToken = ct2;
+                }
+            }
+            catch
+            {
+                // refresh 不支持也不要紧：authenticate 的令牌本来就能用全部角色
+            }
+        }
+
+        return new YggdrasilAccount(session.ApiRoot, session.ServerName, role.Name, role.Uuid, accessToken, clientToken);
     }
 
     public static string WithDashes(string id)

@@ -85,6 +85,53 @@ public static class ModInstance
         try { EnsureSeeded(config, config.SelectedVersion); } catch { }
     }
 
+    /// <summary>
+    /// 实例真正的 Minecraft 版本号：Fabric/Forge 实例的 json 只有 inheritsFrom，
+    /// 顺着链走到最后一层才是 26.4 / 1.21.11 这种版本号（下载页筛文件要用）。
+    /// </summary>
+    public static string MinecraftVersion(ModConfig config, string? versionId = null)
+    {
+        var id = string.IsNullOrWhiteSpace(versionId) ? config.SelectedVersion : versionId!;
+        if (string.IsNullOrWhiteSpace(id)) return "";
+        var versionsDir = Path.Combine(config.GameRoot, "versions");
+        var current = id;
+        for (var guard = 0; guard < 8; guard++)
+        {
+            var json = Path.Combine(versionsDir, current, current + ".json");
+            if (!File.Exists(json)) return current;
+            try
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(json))
+                    as System.Text.Json.Nodes.JsonObject;
+                var parent = node?["inheritsFrom"]?.ToString();
+                if (string.IsNullOrWhiteSpace(parent)) return current;
+                current = parent!;
+            }
+            catch
+            {
+                return current;
+            }
+        }
+        return current;
+    }
+
+    /// <summary>实例的加载器种类（none / fabric / forge / neoforge / optifine）。</summary>
+    public static string LoaderKind(ModConfig config, string? versionId = null)
+    {
+        var id = string.IsNullOrWhiteSpace(versionId) ? config.SelectedVersion : versionId!;
+        if (string.IsNullOrWhiteSpace(id)) return "none";
+        var json = Path.Combine(config.GameRoot, "versions", id, id + ".json");
+        try
+        {
+            if (!File.Exists(json)) return "none";
+            return ModVersion.DetectLoader(File.ReadAllText(json), id);
+        }
+        catch
+        {
+            return "none";
+        }
+    }
+
     private static bool HasAny(string dir)
     {
         try { return Directory.EnumerateFileSystemEntries(dir).Any(); }

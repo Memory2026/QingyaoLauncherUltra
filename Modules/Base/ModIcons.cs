@@ -68,6 +68,31 @@ public static class ModIcons
         _ => "loader_none_px16",
     };
 
+    /// <summary>大图版加载器图标（128px 原图，详情页/实例设置头部用）。</summary>
+    public static string LoaderHeroFor(string kind) => kind switch
+    {
+        "forge" => "loader_forge",
+        "neoforge" => "loader_neo",
+        "fabric" => "loader_fabric",
+        "optifine" => "loader_optifine",
+        _ => "loader_none",
+    };
+
+    /// <summary>
+    /// 实例/版本行图标：装了加载器就用加载器标志（Fabric 针线 / Forge 铁砧 / NeoForge 狐狸 / OptiFine），
+    /// 纯原版才用版本类型方块。实例选择、下载页、实例设置全部走这里，同一个实例在各处图标才一致。
+    /// </summary>
+    public static string InstanceFor(string? loader, string type) =>
+        string.IsNullOrWhiteSpace(loader) || loader == "none"
+            ? BlockSmallFor(type)
+            : LoaderFor(loader!);
+
+    /// <summary>大图版实例图标（详情页头部 / 实例设置头部），跟行内图标同一套映射。</summary>
+    public static string InstanceHeroFor(string? loader, string type) =>
+        string.IsNullOrWhiteSpace(loader) || loader == "none"
+            ? BlockHeroFor(type)
+            : LoaderHeroFor(loader!);
+
     /// <summary>
     /// 资源版本行首图标：直接取 PCL 素材 ReleaseTypes 目录的正式版 R / 测试版 B / 早期版 A 标记，
     /// 按 Modrinth 的 version_type 映射。

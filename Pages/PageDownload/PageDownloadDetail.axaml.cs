@@ -998,9 +998,8 @@ public partial class PageDownloadDetail : UserControl
         if (image is null) return;
 
         var kind = _selected?.Kind ?? "none";
-        image.Source = kind is "none"
-            ? ModIcons.Load(ModIcons.BlockHeroFor(_version.Type))
-            : ModIcons.Load(ModIcons.LoaderFor(kind));
+        // 跟实例列表/实例设置同一套映射，下载页看到的加载器标志就是装完后实例上那个图标
+        image.Source = ModIcons.Load(ModIcons.InstanceHeroFor(kind, _version.Type));
         RenderOptions.SetBitmapInterpolationMode(image, Avalonia.Media.Imaging.BitmapInterpolationMode.None);
     }
 
@@ -1132,9 +1131,13 @@ public partial class PageDownloadDetail : UserControl
         progressBar.IsVisible = true;
         progressBar.Value = 0;
 
+        var job = ModDownloads.Begin($"{CurrentName()} 安装", _version.Id);
+        // 原版九步 + 加载器那一步，任务管理卡里逐条推进
+        ModDownloads.SetSteps(job, LoaderSteps(row.Kind));
         var progress = new Progress<InstallProgress>(p =>
         {
             progressBar.Value = p.Fraction;
+            ModDownloads.Report(job, p);
             if (p.Total > 0) SetStatus($"{p.Stage}：{p.Done}/{p.Total}　{p.Current}");
             else SetStatus($"{p.Stage}：{p.Message}");
         });
@@ -1175,6 +1178,9 @@ public partial class PageDownloadDetail : UserControl
 
             progressBar.Value = result.Ok ? 1 : 0;
             SetStatus(result.Message);
+            ModDownloads.Finish(job, result.Ok, result.Message);
+            if (result.Ok) ModNotify.Success($"{CurrentName()} 安装成功！", _version.Id);
+            else ModNotify.Error($"{CurrentName()} 安装失败", result.Message);
             if (result.Ok)
             {
                 var finalId = result.VersionId.Length > 0
@@ -1202,6 +1208,8 @@ public partial class PageDownloadDetail : UserControl
         catch (Exception ex)
         {
             SetStatus($"安装失败：{ex.Message}");
+            ModDownloads.Finish(job, false, ex.Message);
+            ModNotify.Error($"{CurrentName()} 安装失败", ex.Message);
         }
         finally
         {
@@ -1234,9 +1242,13 @@ public partial class PageDownloadDetail : UserControl
         progressBar.IsVisible = true;
         progressBar.Value = 0;
 
+        var job = ModDownloads.Begin($"{CurrentName()} 安装", _version.Id);
+        // 原版安装走 PCL 那九步，任务管理卡里逐条推进
+        ModDownloads.SetSteps(job, ModVersionInstaller.InstallSteps);
         var progress = new Progress<InstallProgress>(p =>
         {
             progressBar.Value = p.Fraction;
+            ModDownloads.Report(job, p);
             if (p.Total > 0)
             {
                 var mb = p.BytesTotal > 0 ? $"　{FormatBytes(p.BytesDone)} / {FormatBytes(p.BytesTotal)}" : "";
@@ -1255,11 +1267,15 @@ public partial class PageDownloadDetail : UserControl
             progressBar.Value = 1;
             var finalId = RenameVersionDir(_services.Config.GameRoot, _version.Id, CurrentName());
             SetStatus($"{finalId} 安装完成，已可在「选择版本」里启动。");
+            ModDownloads.Finish(job, true, "安装完成");
+            ModNotify.Success($"{finalId} 安装成功！", "已可在「选择版本」里启动");
             Installed?.Invoke();
         }
         catch (Exception ex)
         {
             SetStatus($"安装失败：{ex.Message}");
+            ModDownloads.Finish(job, false, ex.Message);
+            ModNotify.Error($"{CurrentName()} 安装失败", ex.Message);
         }
         finally
         {
@@ -1267,6 +1283,21 @@ public partial class PageDownloadDetail : UserControl
             progressBar.IsVisible = false;
             IsBusy = false;
         }
+    }
+
+    /// <summary>带模组加载器的安装：原版九步之后还有加载器自己那一步。</summary>
+    private static string[] LoaderSteps(string kind)
+    {
+        var steps = new List<string>(ModVersionInstaller.InstallSteps);
+        steps.Add(kind switch
+        {
+            "fabric" => "Fabric",
+            "forge" => "Forge",
+            "neoforge" => "NeoForge",
+            "optifine" => "OptiFine",
+            _ => "安装加载器",
+        });
+        return steps.ToArray();
     }
 
     private static string FormatBytes(long bytes)

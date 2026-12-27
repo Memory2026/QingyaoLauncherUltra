@@ -421,7 +421,8 @@ public static class ModCommunity
 
     /// <summary>把指定文件下载到用户选定的完整路径。</summary>
     public static async Task<(bool Ok, string Message)> DownloadFileAsync(
-        CommunityFile file, string targetPath, CancellationToken ct = default)
+        CommunityFile file, string targetPath, CancellationToken ct = default,
+        IProgress<(long Done, long Total)>? progress = null)
     {
         try
         {
@@ -431,11 +432,34 @@ public static class ModCommunity
             using var response = await Http.GetAsync(file.Url, HttpCompletionOption.ResponseHeadersRead, ct)
                 .ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
+            var total = response.Content.Headers.ContentLength ?? file.Size;
             var tmp = targetPath + ".part";
             await using (var src = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
             await using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true))
             {
-                await src.CopyToAsync(dst, ct).ConfigureAwait(false);
+                if (progress is null)
+                {
+                    await src.CopyToAsync(dst, ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    // 按块读，顺手把已下载字节喂给右下角的下载面板
+                    var buffer = new byte[1 << 16];
+                    long done = 0;
+                    var last = DateTime.UtcNow;
+                    int read;
+                    while ((read = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                    {
+                        await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                        done += read;
+                        if ((DateTime.UtcNow - last).TotalMilliseconds >= 120)
+                        {
+                            progress.Report((done, total));
+                            last = DateTime.UtcNow;
+                        }
+                    }
+                    progress.Report((done, total));
+                }
             }
             File.Move(tmp, targetPath, overwrite: true);
             return (true, targetPath);
