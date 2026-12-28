@@ -54,6 +54,15 @@ public partial class PageDownloadVersion : UserControl, IRefreshablePage
         _ = LoadManifestAsync();
     }
 
+    /// <summary>从别的地方（实例设置的模组右键）跳进来，直接落在某个社区项目的详情上。</summary>
+    public void OpenCommunityProject(string section, string projectId)
+    {
+        SelectSection(section);
+        var host = this.FindControl<PageDownloadCommunity>("CommunityHost")!;
+        host.Configure(section);
+        _ = host.OpenProjectFromElsewhereAsync(projectId);
+    }
+
     public void OnShown()
     {
         HideDetail();

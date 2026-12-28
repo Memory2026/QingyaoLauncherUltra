@@ -29,6 +29,12 @@ public partial class PageDownloadCommunity : UserControl
 
     private const int PageSize = 20;
 
+    /// <summary>搜索结果短缓存（同一次筛选三分钟内复用）。</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, CommunityPage Page)>
+        SearchCache = new(StringComparer.Ordinal);
+
+    private static readonly TimeSpan SearchCacheTtl = TimeSpan.FromMinutes(3);
+
     private string _kind = "mods";
 
     /// <summary>资源来源：curseforge / modrinth。</summary>
@@ -411,7 +417,15 @@ public partial class PageDownloadCommunity : UserControl
 
         var query = this.FindControl<TextBox>("SearchBox")!.Text ?? "";
         CommunityPage result;
-        if (_source == "all")
+
+        // 同一次搜索（同源/同筛选）三分钟内直接复用结果：翻页、来回切换筛选都是秒开
+        var cacheKey = $"{_source}|{_kind}|{query}|{_sort}|{_version}|{_loader}|{_category}|{_page}";
+        if (SearchCache.TryGetValue(cacheKey, out var hitCache) &&
+            DateTime.UtcNow - hitCache.At < SearchCacheTtl)
+        {
+            result = hitCache.Page;
+        }
+        else if (_source == "all")
         {
             // 两个源各取前 (页码+1) 页，合并按下载量排，再切当前页
             var take = Math.Clamp((_page + 1) * PageSize, PageSize, 200);
@@ -423,11 +437,28 @@ public partial class PageDownloadCommunity : UserControl
 
             var cfPage = cfTask.Result;
             var mrPage = mrTask.Result;
+            // 别按下载量全局排：CurseForge 的头部项目动辄上亿下载，
+            // 一排就把 Modrinth 的结果全挤到后面几页去了（用户看到的「全部里没有 Modrinth」就是这个）。
+            // 交错合并，两个源各占一半，去重仍按名称。
             var merged = new List<CommunityHit>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var hit in cfPage.Hits.Concat(mrPage.Hits))
-                if (seen.Add(hit.Title.Trim())) merged.Add(hit);
-            merged.Sort((a, b) => b.Downloads.CompareTo(a.Downloads));
+            for (var i = 0; ; i++)
+            {
+                var added = false;
+                if (i < cfPage.Hits.Count)
+                {
+                    var h = cfPage.Hits[i];
+                    if (seen.Add(h.Title.Trim())) merged.Add(h);
+                    added = true;
+                }
+                if (i < mrPage.Hits.Count)
+                {
+                    var h = mrPage.Hits[i];
+                    if (seen.Add(h.Title.Trim())) merged.Add(h);
+                    added = true;
+                }
+                if (!added) break;
+            }
 
             var total = 0;
             var failed = true;
@@ -445,6 +476,13 @@ public partial class PageDownloadCommunity : UserControl
                     _page * PageSize, PageSize, ct).ConfigureAwait(true)
                 : await ModCommunity.SearchAsync(_kind, query, _sort, _version, _category, _loader,
                     _page * PageSize, PageSize, ct).ConfigureAwait(true);
+        }
+
+        // 失败（-1）不入缓存，下次还会重新试
+        if (result.Total >= 0 && !ct.IsCancellationRequested)
+        {
+            if (SearchCache.Count > 40) SearchCache.Clear();
+            SearchCache[cacheKey] = (DateTime.UtcNow, result);
         }
 
         if (ct.IsCancellationRequested) return;
@@ -466,6 +504,36 @@ public partial class PageDownloadCommunity : UserControl
         status.Text = _total == 0
             ? $"没有找到匹配的{KindName(_kind)}，换个关键词或放宽筛选试试。"
             : $"共 {ModCommunity.Human(_total)} {KindUnit(_kind)}，当前 {start}–{end}。（点开条目挑版本后下载）";
+    }
+
+    /// <summary>
+    /// 从别的页面（实例设置里右键模组）跳进来：按项目 id/ slug 直接打开这个资源的下载详情。
+    /// 纯数字按 CurseForge 处理，其他先当 Modrinth 的 id / slug 查。
+    /// </summary>
+    public async Task OpenProjectFromElsewhereAsync(string projectId)
+    {
+        var key = (projectId ?? "").Trim();
+        if (key.Length == 0) return;
+
+        var status = this.FindControl<TextBlock>("StatusText");
+        try
+        {
+            var hits = ModCurseForge.IsCurseForge(key)
+                ? await ModCurseForge.ProjectsAsync(new List<string> { key }).ConfigureAwait(true)
+                : await ModCommunity.ProjectsAsync(new[] { key }).ConfigureAwait(true);
+            var hit = hits.FirstOrDefault(h => h.Id.Length > 0);
+            if (hit is null)
+            {
+                if (status is not null)
+                    status.Text = $"没在 CurseForge / Modrinth 上找到「{key}」这个模组。";
+                return;
+            }
+            await OpenDetailAsync(hit, remember: false).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            if (status is not null) status.Text = "打开模组详情失败：" + ex.Message;
+        }
     }
 
     private void Render(IReadOnlyList<CommunityHit> hits)
@@ -724,10 +792,29 @@ public partial class PageDownloadCommunity : UserControl
         status.Text = $"正在读取 {hit.Title} 的版本列表…";
 
         _detailFiles.Clear();
+
+        // CurseForge 的大项目（Entity Culling 就有 1022 个文件）分页拉要几秒，
+        // 这里先把第一页渲染出来，剩下的版本在后台补齐，别让人对着空面板等
+        void ShowPartial(List<CommunityFile> partial, int total)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (ct.IsCancellationRequested || _detailHit?.Id != hit.Id) return;
+                _detailFiles.Clear();
+                _detailFiles.AddRange(partial);
+                BuildDetailFilters();
+                RenderDetail();
+                status.Text = total > partial.Count
+                    ? $"已加载 {partial.Count} / {total} 个版本，正在后台补齐…（点版本行先选保存位置）"
+                    : $"共 {partial.Count} 个版本文件。点版本行先选保存位置；按住 ⌥ 点可直接装进当前实例。";
+            });
+        }
+
         var files = ModCurseForge.IsCurseForge(hit.Id)
-            ? await ModCurseForge.FilesAsync(hit.Id, "", "", ct).ConfigureAwait(true)
+            ? await ModCurseForge.FilesAsync(hit.Id, "", "", ct, ShowPartial).ConfigureAwait(true)
             : await ModCommunity.FilesAsync(hit.Id, ct).ConfigureAwait(true);
         if (ct.IsCancellationRequested) return;
+        _detailFiles.Clear();
         _detailFiles.AddRange(files);
 
         if (_detailFiles.Count == 0)
@@ -757,7 +844,7 @@ public partial class PageDownloadCommunity : UserControl
 
         BuildDetailFilters();
         RenderDetail();
-        status.Text = $"共 {_detailFiles.Count} 个版本文件。点版本行先选保存位置，默认是当前实例的目录。";
+        status.Text = $"共 {_detailFiles.Count} 个版本文件。点版本行先选保存位置（默认落在当前实例的对应目录）；按住 ⌥ 点可直接装进实例。";
     }
 
     private void BuildDetailChips(CommunityHit hit)
@@ -1253,35 +1340,41 @@ public partial class PageDownloadCommunity : UserControl
             return;
         }
 
-        // ── PCL 的「所选版本」：当前实例的 MC 版本 + 加载器对应的那个文件，单独置顶 ──
+        // ── PCL 的「所选版本」：当前实例的 MC 版本 + 加载器下的**全部**文件，
+        //    同一个加载器同一个游戏版本往往发了多个文件（不同构建），以前只取最新那条是 bug ──
         var instMc = ModInstance.MinecraftVersion(_services.Config);
         var instLoader = ModInstance.LoaderKind(_services.Config);
         if (instMc.Length > 0)
         {
-            var best = list
+            var bests = list
                 .Where(f => f.GameVersions.Any(g =>
                     string.Equals(g, instMc, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(MajorOf(g), instMc, StringComparison.OrdinalIgnoreCase)))
                 .Where(f => instLoader is "" or "none" || f.Loaders.Contains(instLoader, StringComparer.OrdinalIgnoreCase))
                 .OrderByDescending(f => f.Published)
-                .FirstOrDefault();
-            if (best is not null)
+                .ToList();
+            if (bests.Count > 0)
             {
                 var loaderText = instLoader is "" or "none" ? "原版" : LoaderLabel(instLoader);
                 var open = _openGroups.Contains("__selected");
                 var panel = new StackPanel { Spacing = 0 };
-                panel.Children.Add(MakeSelectedHeader($"所选版本：{loaderText} {instMc}", open, () =>
+                panel.Children.Add(MakeSelectedHeader($"所选版本：{loaderText} {instMc}（{bests.Count} 个文件）", open, () =>
                 {
                     if (!_openGroups.Remove("__selected")) _openGroups.Add("__selected");
                     RenderDetail();
                 }));
                 if (open)
                 {
-                    panel.Children.Add(new Border
+                    var inner = new StackPanel { Spacing = 0 };
+                    foreach (var f in bests)
                     {
-                        Margin = new Thickness(10, 0, 10, 4),
-                        Child = MakeFileRow(best),
-                    });
+                        inner.Children.Add(new Border
+                        {
+                            Margin = new Thickness(10, 0, 10, 4),
+                            Child = MakeFileRow(f),
+                        });
+                    }
+                    panel.Children.Add(inner);
                 }
                 body.Children.Add(panel);
             }
@@ -1661,38 +1754,113 @@ public partial class PageDownloadCommunity : UserControl
         };
         row.PointerEntered += (_, _) => row.Background = Res("QaHoverBrush") as IBrush;
         row.PointerExited += (_, _) => row.Background = Brushes.Transparent;
+
+        var menu = new ContextMenu();
+        var toInstance = new MenuItem { Header = "下载到当前实例" };
+        toInstance.Click += (_, _) => _ = SaveAndDownloadAsync(file);
+        var saveAs = new MenuItem { Header = "选择保存位置…" };
+        saveAs.Click += (_, _) => _ = SaveAndDownloadAsync(file, true);
+        menu.Items.Add(toInstance);
+        menu.Items.Add(saveAs);
+        row.ContextMenu = menu;
+
         row.PointerPressed += (_, e) =>
         {
-            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
-            _ = SaveAndDownloadAsync(file);
+            var props = e.GetCurrentPoint(row).Properties;
+            // 右键（或 Ctrl+点）弹菜单：下载到实例 / 另存为
+            if (props.IsRightButtonPressed) { menu.Open(row); e.Handled = true; return; }
+            if (!props.IsLeftButtonPressed) return;
+            // 普通点 = 先弹「选择保存位置」（跟 PCL 点版本行一样）；按住 ⌥ 点 = 不问，直接进当前实例
+            var askWhere = !e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Alt);
+            _ = SaveAndDownloadAsync(file, askWhere);
         };
         return row;
+    }
+
+    /// <summary>通知里说清楚放哪了：进了当前实例就照旧说「已放进当前实例」，另存到别处就说目录。</summary>
+    private static string WhereSaved(string savedPath, string instanceDir)
+    {
+        try
+        {
+            var a = System.IO.Path.GetFullPath(System.IO.Path.GetDirectoryName(savedPath) ?? "");
+            var b = System.IO.Path.GetFullPath(instanceDir).TrimEnd('/');
+            if (string.Equals(a.TrimEnd('/'), b, StringComparison.OrdinalIgnoreCase))
+                return "已放进当前实例";
+            return "已保存到 " + ShortPath(a);
+        }
+        catch
+        {
+            return "已下载";
+        }
+    }
+
+    /// <summary>浮出「另存为」卡片，用户确认后给完整路径；取消给 null。</summary>
+    private async Task<string?> AskSaveAsAsync(CommunityFile file, string defaultDir)
+    {
+        var shell = WinMain.Current;
+        if (shell is null) return null;
+
+        // 注意顺序：必须先关卡片再交结果。否则 await 的续体会在 UI 线程上就地跑起来，
+        // 里面下一张卡片刚 Show 出来就被这句 Close 关掉，界面看着像「点了没反应」
+        var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var card = new PageSaveAs();
+        card.Setup(defaultDir, SafeName(file.FileName));
+        card.Completed += picked =>
+        {
+            shell.CloseBuiltinModal();
+            tcs.TrySetResult(picked);
+        };
+        shell.ShowBuiltinModal(card);
+        return await tcs.Task.ConfigureAwait(true);
     }
 
     /// <summary>
     /// 点版本行（PCL 的做法）：先弹保存位置，默认落在当前实例的对应目录；
     /// 保存路径定了以后，如果这个模组还有必需前置，再浮出确认卡片问怎么装。
     /// </summary>
-    private async Task SaveAndDownloadAsync(CommunityFile file)
+    private async Task SaveAndDownloadAsync(CommunityFile file, bool askWhere = true)
     {
         var status = this.FindControl<TextBlock>("DetailStatus")!;
         var dir = System.IO.Path.Combine(ModInstance.Current(_services.Config), ModCommunity.TargetDir(_detailKind));
+        var savedOverwrite = false;
 
-        string? path;
+        // 默认跟 PCL 一样：点版本行先弹「选择保存位置」，位置默认就落在当前实例的对应目录，
+        // 直接点「保存」= 存进实例；想丢桌面/下载/别处就换一下。按住 ⌥ 点这一行可以不问直接进实例。
+        string path;
         try
         {
-            System.IO.Directory.CreateDirectory(dir);
-            path = await PickSavePathAsync(file, dir).ConfigureAwait(true);
+            if (askWhere)
+            {
+                var picked = await AskSaveAsAsync(file, dir).ConfigureAwait(true);
+                if (picked is null)
+                {
+                    status.Text = "已取消保存。";
+                    return;
+                }
+
+                var pickedDir = System.IO.Path.GetDirectoryName(picked) ?? "";
+                if (SameDir(pickedDir, dir))
+                {
+                    // 选了「当前实例目录」就等于安装：同版本覆盖、别的版本另存
+                    System.IO.Directory.CreateDirectory(dir);
+                    path = InstallTarget(dir, System.IO.Path.GetFileName(picked), out savedOverwrite);
+                }
+                else
+                {
+                    path = UniquePath(picked);
+                    var parent = System.IO.Path.GetDirectoryName(path);
+                    if (!string.IsNullOrEmpty(parent)) System.IO.Directory.CreateDirectory(parent);
+                }
+            }
+            else
+            {
+                System.IO.Directory.CreateDirectory(dir);
+                path = InstallTarget(dir, file.FileName, out savedOverwrite);
+            }
         }
         catch (Exception ex)
         {
             status.Text = "创建目录失败：" + ex.Message;
-            return;
-        }
-
-        if (path is null)
-        {
-            status.Text = "已取消保存。";
             return;
         }
 
@@ -1756,57 +1924,48 @@ public partial class PageDownloadCommunity : UserControl
             if (failed.Count > 0) parts.Add($"前置失败 {failed.Count} 个（{string.Join("、", failed)}）");
             status.Text = $"已保存到 {ShortPath(message)}" + (parts.Count > 0 ? "；" + string.Join("，", parts) : "");
             ModNotify.Success($"{System.IO.Path.GetFileName(message)} 下载成功！",
-                parts.Count > 0 ? string.Join("，", parts) : "已放进当前实例");
+                parts.Count > 0 ? string.Join("，", parts) : WhereSaved(message, dir));
             return;
         }
 
-        status.Text = $"已下载到 {ShortPath(message)}";
-        ModNotify.Success($"{System.IO.Path.GetFileName(message)} 下载成功！", "已放进当前实例");
+        status.Text = $"已下载到 {ShortPath(message)}" + (savedOverwrite ? "（覆盖了同版本的旧文件）" : "");
+        ModNotify.Success($"{System.IO.Path.GetFileName(message)} 下载成功！",
+            savedOverwrite ? "覆盖了同版本的旧文件" : WhereSaved(message, dir));
     }
 
-    /// <summary>弹系统的保存位置对话框，默认目录是实例的 mods / resourcepacks 等。</summary>
-    private async Task<string?> PickSavePathAsync(CommunityFile file, string defaultDir)
+    /// <summary>
+    /// 装进实例时的落盘规则（跟 PCL 一致）：目标目录里已有同名文件 = 同一个版本，直接覆盖；
+    /// 版本不一样的文件名也不一样，各存一份，旧的留着不动。
+    /// </summary>
+    private static bool SameDir(string a, string b)
     {
-        var provider = TopLevel.GetTopLevel(this)?.StorageProvider;
-        if (provider is null || !provider.CanSave) return UniquePath(System.IO.Path.Combine(defaultDir, file.FileName));
-
-        Avalonia.Platform.Storage.IStorageFolder? start = null;
-        try { start = await provider.TryGetFolderFromPathAsync(new Uri(System.IO.Path.GetFullPath(defaultDir))); } catch { }
-
-        var ext = System.IO.Path.GetExtension(file.FileName);
-        var typeName = _detailKind switch
+        try
         {
-            "resourcepack" => "资源包",
-            "shader" => "光影包",
-            "modpack" => "整合包",
-            "datapack" => "数据包",
-            "world" => "存档",
-            _ => "模组文件",
-        };
-        var types = ext.Length > 1
-            ? new[]
-            {
-                new Avalonia.Platform.Storage.FilePickerFileType(typeName)
-                {
-                    Patterns = new[] { "*" + ext },
-                },
-            }
-            : null;
-
-        var options = new Avalonia.Platform.Storage.FilePickerSaveOptions
-        {
-            Title = "选择保存位置",
-            SuggestedFileName = System.IO.Path.GetFileNameWithoutExtension(file.FileName),
-            SuggestedStartLocation = start,
-            DefaultExtension = ext.Length > 1 ? ext.TrimStart('.') : null,
-            FileTypeChoices = types,
-            ShowOverwritePrompt = true,
-        };
-
-        var picked = await provider.SaveFilePickerAsync(options);
-        var local = picked?.Path.LocalPath;
-        return string.IsNullOrWhiteSpace(local) ? null : local;
+            return string.Equals(
+                System.IO.Path.GetFullPath(a).TrimEnd('/'),
+                System.IO.Path.GetFullPath(b).TrimEnd('/'),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
     }
+
+    private static string InstallTarget(string dir, string fileName, out bool overwrite)
+    {
+        var target = System.IO.Path.Combine(dir, SafeName(fileName));
+        overwrite = System.IO.File.Exists(target);
+        return target;
+    }
+
+    /// <summary>文件名里去掉路径分隔符，别让下载跑到别的目录去。</summary>
+    private static string SafeName(string name)
+    {
+        var clean = (name ?? "").Trim();
+        if (clean.Length == 0) return "download.jar";
+        foreach (var bad in System.IO.Path.GetInvalidFileNameChars()) clean = clean.Replace(bad, '_');
+        clean = clean.Replace('/', '_').Replace('\\', '_');
+        return clean.Length > 0 ? clean : "download.jar";
+    }
+
 
     /// <summary>把前置 id 变成卡片上能显示的行（顺便挑好要下的文件）。</summary>
     private async Task<List<InstallConfirmDep>> DescribeDepsAsync(string[] depIds, string mc, string loader)
@@ -1852,19 +2011,23 @@ public partial class PageDownloadCommunity : UserControl
         var shell = WinMain.Current;
         if (shell is null) return InstallConfirmChoice.InstallWithDeps;
 
-        var tcs = new TaskCompletionSource<InstallConfirmChoice>();
+        var tcs = new TaskCompletionSource<InstallConfirmChoice>(TaskCreationOptions.RunContinuationsAsynchronously);
         var card = new PageInstallConfirm();
         card.Setup(_detailHit?.Title ?? "这个模组", deps);
         card.Completed += choice =>
         {
-            tcs.TrySetResult(choice);
             shell.CloseBuiltinModal();
+            tcs.TrySetResult(choice);
         };
         shell.ShowBuiltinModal(card);
         return await tcs.Task.ConfigureAwait(true);
     }
 
-    /// <summary>把必需前置装到当前实例的对应目录，返回装上的和没装上的名字。</summary>
+    /// <summary>
+    /// 把必需前置装到当前实例的对应目录，返回装上的和没装上的名字。
+    /// 每个前置都是**独立的一条下载任务**（进度单独走），下完/失败也各弹各的通知。
+    /// 落盘规则：实例里已有同名文件（= 同一个版本）就直接覆盖；版本不同则文件名也不一样，各存一份，不动旧的。
+    /// </summary>
     private async Task<(List<string> Installed, List<string> Failed)> InstallDepsAsync(
         string[] depIds, string mc, string loader)
     {
@@ -1884,8 +2047,10 @@ public partial class PageDownloadCommunity : UserControl
             var dir = System.IO.Path.Combine(root, ModCommunity.TargetDir(kind));
             System.IO.Directory.CreateDirectory(dir);
 
-            string? url = null;
-            var name = "";
+            var source = ModCurseForge.IsCurseForge(id) ? "CurseForge" : "Modrinth";
+            string depUrl = "";
+            var depName = "";
+            long depSize = 0;
             try
             {
                 if (ModCurseForge.IsCurseForge(id))
@@ -1895,8 +2060,9 @@ public partial class PageDownloadCommunity : UserControl
                             ?? files.FirstOrDefault(x => x.Url is { Length: > 0 });
                     if (f is not null)
                     {
-                        url = f.Url;
-                        name = f.FileName;
+                        depUrl = f.Url;
+                        depName = f.FileName;
+                        depSize = f.Size;
                     }
                 }
                 else
@@ -1905,8 +2071,8 @@ public partial class PageDownloadCommunity : UserControl
                                  ?? await ModCommunity.PickFileAsync(id, "mod", mc, "").ConfigureAwait(true);
                     if (picked is not null)
                     {
-                        url = picked.Value.Url;
-                        name = picked.Value.FileName;
+                        depUrl = picked.Value.Url;
+                        depName = picked.Value.FileName;
                     }
                 }
             }
@@ -1915,18 +2081,36 @@ public partial class PageDownloadCommunity : UserControl
                 // 下面按失败处理
             }
 
-            if (url is null || url.Length == 0)
+            if (depUrl.Length == 0 || depName.Length == 0)
             {
                 failed.Add(title);
+                ModNotify.Error("前置没有下载到", $"{title}：没找到适配当前游戏版本的文件");
                 continue;
             }
 
-            var target = UniquePath(System.IO.Path.Combine(dir, name));
-            var (ok, message) = await ModCommunity.DownloadFileAsync(
-                new CommunityFile("", "", "", Array.Empty<string>(), Array.Empty<string>(), name, url, 0, 0, DateTime.UtcNow,
-                    Array.Empty<string>(), "release"), target).ConfigureAwait(true);
-            if (ok) installed.Add(title);
-            else failed.Add($"{title}（{message}）");
+            var file = new CommunityFile("", "", "", Array.Empty<string>(), Array.Empty<string>(), depName, depUrl,
+                depSize, 0, DateTime.UtcNow, Array.Empty<string>(), "release");
+
+            // 同名（也就是同版本）就覆盖；版本不同文件名本来就不一样，直接落第二个文件，旧的留着
+            var target = InstallTarget(dir, depName, out var overwrite);
+
+            var job = ModDownloads.Begin(title, $"必需前置 · {source}", depSize);
+            ModDownloads.SetStage(job, overwrite ? "正在覆盖同版本的旧文件" : "正在下载前置");
+            var feed = new Progress<(long Done, long Total)>(t => ModDownloads.ReportBytes(job, t.Done, t.Total));
+            var (ok, message) = await ModCommunity.DownloadFileAsync(file, target, default, feed).ConfigureAwait(true);
+            ModDownloads.Finish(job, ok, ok ? "前置下载完成" : message);
+
+            if (ok)
+            {
+                installed.Add(title);
+                ModNotify.Success($"{depName} 下载成功！",
+                    overwrite ? "作为前置装上，覆盖了同版本的旧文件" : "作为前置装上");
+            }
+            else
+            {
+                failed.Add($"{title}（{message}）");
+                ModNotify.Error("前置下载失败", $"{title}：{message}");
+            }
         }
 
         return (installed, failed);

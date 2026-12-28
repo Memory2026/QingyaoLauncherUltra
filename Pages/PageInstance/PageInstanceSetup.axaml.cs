@@ -6,6 +6,8 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
@@ -199,6 +201,15 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
                 Foreground = new SolidColorBrush(TextDark),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(6, 0, 0, 0),
+                Transitions = new Avalonia.Animation.Transitions
+                {
+                    new Avalonia.Animation.BrushTransition
+                    {
+                        Property = TextBlock.ForegroundProperty,
+                        Duration = TimeSpan.FromMilliseconds(160),
+                        Easing = new Avalonia.Animation.Easings.CubicEaseOut(),
+                    },
+                },
             };
             var row = new Border
             {
@@ -213,6 +224,16 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
                     Spacing = 0,
                     VerticalAlignment = VerticalAlignment.Center,
                     Children = { iconHost, text },
+                },
+                // 侧栏底色跟着 PCL 的节奏淡入淡出，不做硬切
+                Transitions = new Avalonia.Animation.Transitions
+                {
+                    new Avalonia.Animation.BrushTransition
+                    {
+                        Property = Border.BackgroundProperty,
+                        Duration = TimeSpan.FromMilliseconds(160),
+                        Easing = new Avalonia.Animation.Easings.CubicEaseOut(),
+                    },
                 },
             };
             var key = item.Key;
@@ -255,27 +276,52 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
         _page = key;
         UpdateNavSelection();
         Render();
-        _ = FadePageAsync();
+        AnimateTurn();
     }
 
-    private async Task FadePageAsync()
+    /// <summary>
+    /// 切侧栏页时的进场：淡入 + 8 px 上浮，交给 Transition 让渲染帧驱动（以前是手写 6 段
+    /// Task.Delay 循环，肉眼能看到分档，跟 PCL 那种一口气滑进来不一样）。
+    /// </summary>
+    private void AnimateTurn()
     {
-        try
+        var host = this.FindControl<StackPanel>("PageHost");
+        if (host is null) return;
+
+        var shift = new TranslateTransform(0, 8)
         {
-            var host = this.FindControl<StackPanel>("PageHost");
-            if (host is null) return;
-            host.Opacity = 0;
-            for (var i = 1; i <= 6; i++)
+            Transitions = new Transitions
             {
-                host.Opacity = i / 6.0;
-                await Task.Delay(16);
-            }
-            host.Opacity = 1;
-        }
-        catch
+                new DoubleTransition
+                {
+                    Property = TranslateTransform.YProperty,
+                    Duration = TimeSpan.FromMilliseconds(220),
+                    Easing = new CubicEaseOut(),
+                },
+            },
+        };
+        host.Opacity = 0;
+        host.RenderTransform = shift;
+        host.Transitions = new Transitions
         {
-            // 忽略
-        }
+            new DoubleTransition
+            {
+                Property = Visual.OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(170),
+                Easing = new CubicEaseOut(),
+            },
+        };
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            host.Opacity = 1;
+            shift.Y = 0;
+        }, DispatcherPriority.Render);
+        DispatcherTimer.RunOnce(() =>
+        {
+            host.Opacity = 1;
+            shift.Y = 0;
+        }, TimeSpan.FromMilliseconds(320));
     }
 
     private void Reload()

@@ -433,6 +433,22 @@ public partial class WinMain : Window
         }, TimeSpan.FromMilliseconds(420));
     }
 
+    /// <summary>从别的页面（实例设置的模组右键）跳到「资源下载」并直接打开某个项目的详情。</summary>
+    public void OpenDownloadProject(string projectId)
+    {
+        if (string.IsNullOrWhiteSpace(projectId)) return;
+
+        // 实例设置 / 实例选择是「整页子页」，压在内容区上面但 Nav 位置没变。
+        // 不先收掉，Navigate 会以为已经停在目标页什么都不做
+        CloseFullPage();
+        _current = "";
+
+        // 社区资源在「游戏版本下载」页里（左栏的模组/整合包/…），不是独立的 Nav 项
+        Navigate("versions");
+        if (_nav.TryGetValue("versions", out var item) && item.Page is PageDownloadVersion versionPage)
+            versionPage.OpenCommunityProject("mods", projectId);
+    }
+
     public void Navigate(string key)
     {
         if (!_nav.TryGetValue(key, out var item)) return;

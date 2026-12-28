@@ -1,0 +1,67 @@
+# ═══════════════════════════════════════════════════════════════
+#  Qingyao 启动器 · 只提交源码 / 素材 / 构建脚本
+#  构建产物、IDE 缓存、运行时数据（含 dll、数据库、日志）一律不进仓库
+# ═══════════════════════════════════════════════════════════════
+
+# ── .NET 构建产物 ─────────────────────────────────────────────
+bin/
+obj/
+artifacts/
+*.dll
+*.pdb
+*.mdb
+*.dylib
+*.so
+*.so.*
+*.exe
+*.lib
+*.nupkg
+*.snupkg
+project.assets.json
+project.nuget.cache
+*.nuget.g.props
+*.nuget.g.targets
+*.nuget.dgspec.json
+
+# ── 打包 / 发布产物（dist、.app、压缩包） ────────────────────────
+dist/
+publish/
+*.app/
+*.zip
+*.tar.gz
+*.dmg
+
+# ── IDE / 编辑器缓存 ─────────────────────────────────────────
+.idea/
+.vs/
+.vscode/
+*.user
+*.suo
+*.userprefs
+
+# ── macOS 系统垃圾 ───────────────────────────────────────────
+.DS_Store
+._*
+.Spotlight-V100/
+.Trashes/
+.fseventsd/
+
+# ── 运行时数据 / 数据库 / 日志 / 缓存 ─────────────────────────────
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+*.tmp
+*.bak
+*.cache/
+cache/
+
+# ── 启动器运行期目录（游戏实例、账户配置等，绝不入库） ───────────────
+# 注意：只锚定仓库根，别用不带斜杠的 minecraft/ —— macOS 大小写不敏感会连
+# Modules/Minecraft/（源码）一起吃掉
+/.minecraft/
+/qingyao-runtime/
+*.crc

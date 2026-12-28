@@ -255,9 +255,17 @@ public static class ModCommunity
             Loaders: loaders0.Length > 0 ? loaders0 : LoadersOf(cats));
     }
 
+    /// <summary>项目 → 文件列表的短缓存（来回切详情不重复请求）。</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, List<CommunityFile> Files)>
+        FileCache = new(StringComparer.Ordinal);
+
+    private static readonly TimeSpan FileCacheTtl = TimeSpan.FromMinutes(5);
+
     /// <summary>拉一个项目的全部文件版本（PCL 的「版本列表」）。</summary>
     public static async Task<List<CommunityFile>> FilesAsync(string projectId, CancellationToken ct = default)
     {
+        if (FileCache.TryGetValue(projectId, out var cached) && DateTime.UtcNow - cached.At < FileCacheTtl)
+            return cached.Files;
         try
         {
             var json = await Http.GetStringAsync($"{Api}/project/{projectId}/version", ct).ConfigureAwait(false);
@@ -317,6 +325,7 @@ public static class ModCommunity
             }
 
             list.Sort((a, b) => b.Published.CompareTo(a.Published));
+            if (list.Count > 0) FileCache[projectId] = (DateTime.UtcNow, list);
             return list;
         }
         catch
@@ -429,7 +438,18 @@ public static class ModCommunity
             var dir = Path.GetDirectoryName(targetPath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
-            using var response = await Http.GetAsync(file.Url, HttpCompletionOption.ResponseHeadersRead, ct)
+            // CurseForge 有些文件不给 downloadUrl（作者关了第三方下载），
+            // 这里先把相对地址补全，实在没有就明说，别把 Http 的原生异常抛出去
+            var url = (file.Url ?? "").Trim();
+            if (url.StartsWith("//", StringComparison.Ordinal)) url = "https:" + url;
+            else if (url.StartsWith("/", StringComparison.Ordinal)) url = "https://mediafilez.forgecdn.net" + url;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                return (false, "这个文件没有可用的下载地址（作者可能关掉了第三方下载），点上面的「CurseForge 页面」可以手动下。");
+            }
+
+            using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct)
                 .ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             var total = response.Content.Headers.ContentLength ?? file.Size;

@@ -1,0 +1,74 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Qingyao.PageSaveAs">
+    <!-- 「选择保存位置」：照 PCL 点版本行时的那个保存框（保存为 + 位置 + 取消/保存）。
+         不用 macOS 的 NSSavePanel / NSOpenPanel —— 未签名的 app 上那两块面板会把主窗卡成灰屏却画不出来，
+         所以「选择文件夹…」用卡片里自带的目录浏览层，不弹系统面板 -->
+    <Border Width="560" CornerRadius="12" Padding="22,20,22,18"
+            Background="{DynamicResource QaSurfaceBrush}"
+            BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1"
+            BoxShadow="0 12 32 0 #22000000">
+        <Grid>
+            <!-- 主层：保存为 / 位置 / 取消·保存 -->
+            <StackPanel Name="MainPanel" Spacing="13">
+                <TextBlock Text="选择保存位置" FontSize="15.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource QaTextBrush}" />
+
+                <StackPanel Spacing="5">
+                    <TextBlock Text="保存为" Classes="dim" FontSize="11.5" />
+                    <TextBox Name="NameBox" Height="34" />
+                </StackPanel>
+
+                <StackPanel Spacing="5">
+                    <TextBlock Text="位置" Classes="dim" FontSize="11.5" />
+                    <ComboBox Name="DirBox" Height="34" HorizontalAlignment="Stretch" />
+                    <Grid Name="CustomRow" ColumnDefinitions="*,Auto" IsVisible="False">
+                        <TextBox Name="CustomBox" Grid.Column="0" Height="34"
+                                 PlaceholderText="点右边的「选择文件夹…」挑一个目录，也可以直接粘路径" />
+                        <Button Name="PickDirButton" Grid.Column="1" Content="选择文件夹…"
+                                Theme="{StaticResource QaButton}" Height="34" Padding="12,0" Margin="8,0,0,0" />
+                    </Grid>
+                </StackPanel>
+
+                <TextBlock Name="HintText" Classes="dim" FontSize="11.5" TextWrapping="Wrap" />
+
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,4,0,0">
+                    <Button Name="CancelButton" Content="取消"
+                            Theme="{StaticResource QaButton}" Height="36" Padding="16,0" />
+                    <Button Name="OkButton" Content="保存"
+                            Theme="{StaticResource QaPrimaryButton}" Height="36" Padding="20,0" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- 浏览层：卡片内部换页，从主目录往下点 -->
+            <StackPanel Name="BrowsePanel" Spacing="10" IsVisible="False">
+                <TextBlock Text="选择文件夹" FontSize="15.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource QaTextBrush}" />
+
+                <Grid ColumnDefinitions="Auto,*" >
+                    <Button Name="UpButton" Grid.Column="0" Content="上一级"
+                            Theme="{StaticResource QaButton}" Height="30" Padding="12,0" />
+                    <TextBlock Name="PathText" Grid.Column="1" Classes="dim" FontSize="11.5"
+                               VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                </Grid>
+
+                <Border Height="268" CornerRadius="8" Padding="4"
+                        Background="{DynamicResource QaSurface2Brush}"
+                        BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Name="FolderList" Spacing="1" />
+                    </ScrollViewer>
+                </Border>
+
+                <TextBlock Name="BrowseHint" Classes="dim" FontSize="11.5" TextWrapping="Wrap" />
+
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,2,0,0">
+                    <Button Name="BrowseCancelButton" Content="取消"
+                            Theme="{StaticResource QaButton}" Height="36" Padding="16,0" />
+                    <Button Name="BrowseOkButton" Content="选这个文件夹"
+                            Theme="{StaticResource QaPrimaryButton}" Height="36" Padding="18,0" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

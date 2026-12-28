@@ -129,5 +129,6 @@ public sealed class QaMessageBox : UserControl, IBuiltinModal
     public static readonly Color AccentPink = Color.Parse("#D8618B");
     public static readonly Color AccentBlue = Color.Parse("#2F6FD0");
     public static readonly Color AccentGreen = Color.Parse("#2E7D55");
+    public static readonly Color AccentRed = Color.Parse("#C0392B");
     public static readonly Color AccentOrange = Color.Parse("#C2703A");
 }
