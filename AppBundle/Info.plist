@@ -18,6 +18,14 @@
     <string>Qingyao</string>
     <key>CFBundleIconFile</key>
     <string>Qingyao</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>zh_CN</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>zh_CN</string>
+        <string>zh_Hans</string>
+        <string>en</string>
+    </array>
     <key>LSMinimumSystemVersion</key>
     <string>11.0</string>
     <key>NSHighResolutionCapable</key>

@@ -35,4 +35,9 @@
   <Target Name="MakeMacAppBundle" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
     <Exec Command="bash &quot;$(MSBuildProjectDirectory)/tools/make_app_bundle.sh&quot; &quot;$(OutDir)&quot; &quot;$(MSBuildProjectDirectory)&quot;" ContinueOnError="true" />
   </Target>
+  <!-- 让直接 dotnet run / 双击 bin 里的可执行文件时也能读到 bundle 语言声明，
+       原生 NSSavePanel/NSOpenPanel 的中文文案才不会整块退化成英文 -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <None Include="AppBundle/Info.plist" Link="Info.plist" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

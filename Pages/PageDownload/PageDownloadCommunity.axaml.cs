@@ -388,6 +388,77 @@ public partial class PageDownloadCommunity : UserControl
 
     // ───────────────────────── 搜索与渲染 ─────────────────────────
 
+    /// <summary>先把列表换成「正在加载」占位，让切分类这一下立刻有反应。</summary>
+    private void ShowLoading(string kind)
+    {
+        var list = this.FindControl<StackPanel>("ResultList")!;
+        list.Children.Clear();
+        list.Children.Add(new TextBlock
+        {
+            Text = $"正在加载{KindName(kind)}…",
+            Classes = { "dim" },
+            Margin = new Thickness(12, 26, 0, 26),
+            HorizontalAlignment = HorizontalAlignment.Center,
+        });
+        this.FindControl<StackPanel>("PagerHost")!.Children.Clear();
+    }
+
+    /// <summary>结果条数那一行文案（缓存直出和联网回来都用它，避免两套说法）。</summary>
+    private void Describe(CommunityPage page)
+    {
+        var start = _page * PageSize + 1;
+        var end = Math.Min(page.Total, _page * PageSize + page.Hits.Count);
+        this.FindControl<TextBlock>("StatusText")!.Text = page.Total == 0
+            ? $"没有找到匹配的{KindName(_kind)}，换个关键词或放宽筛选试试。"
+            : $"共 {ModCommunity.Human(page.Total)} {KindUnit(_kind)}，当前 {start}–{end}。（点开条目挑版本后下载）";
+    }
+
+    /// <summary>
+    /// 「全部」来源：两个源并行取，再按站点交错合并（不按下载量全局排，
+    /// 否则 CurseForge 的头部项目会把 Modrinth 的结果全挤到后面几页）。
+    /// </summary>
+    private static async Task<CommunityPage> FetchPageAsync(
+        string kind, string query, string sort, string version, string loader, string category, int page, CancellationToken ct)
+    {
+        if (page < 0) page = 0;
+        // 两个源各取前 (页码+1) 页，合并按站点交错，再切当前页
+        var take = Math.Clamp((page + 1) * PageSize, PageSize, 200);
+        var cfTask = ModCurseForge.SearchAsync(kind, query, sort, version, loader, 0, take, ct);
+        var mrTask = kind == "world"
+            ? Task.FromResult(new CommunityPage(Array.Empty<CommunityHit>(), 0))
+            : ModCommunity.SearchAsync(kind, query, sort, version, category, loader, 0, take, ct);
+        await Task.WhenAll(cfTask, mrTask).ConfigureAwait(false);
+
+        var cfPage = cfTask.Result;
+        var mrPage = mrTask.Result;
+        var merged = new List<CommunityHit>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; ; i++)
+        {
+            var added = false;
+            if (i < cfPage.Hits.Count)
+            {
+                var h = cfPage.Hits[i];
+                if (seen.Add(h.Title.Trim())) merged.Add(h);
+                added = true;
+            }
+            if (i < mrPage.Hits.Count)
+            {
+                var h = mrPage.Hits[i];
+                if (seen.Add(h.Title.Trim())) merged.Add(h);
+                added = true;
+            }
+            if (!added) break;
+        }
+
+        var total = 0;
+        var failed = true;
+        if (cfPage.Total >= 0) { total += cfPage.Total; failed = false; }
+        if (mrPage.Total >= 0) { total += mrPage.Total; failed = false; }
+
+        return new CommunityPage(merged.Skip(page * PageSize).Take(PageSize).ToList(), failed ? -1 : total);
+    }
+
     private async Task SearchAsync()
     {
         if (_busy) _cts?.Cancel();
@@ -413,79 +484,66 @@ public partial class PageDownloadCommunity : UserControl
             return;
         }
 
-        status.Text = $"正在从 {sourceName} 搜索{KindName(_kind)}…";
-
         var query = this.FindControl<TextBox>("SearchBox")!.Text ?? "";
-        CommunityPage result;
 
-        // 同一次搜索（同源/同筛选）三分钟内直接复用结果：翻页、来回切换筛选都是秒开
+        // 同一次搜索（同源/同筛选）三分钟内直接复用结果
         var cacheKey = $"{_source}|{_kind}|{query}|{_sort}|{_version}|{_loader}|{_category}|{_page}";
-        if (SearchCache.TryGetValue(cacheKey, out var hitCache) &&
-            DateTime.UtcNow - hitCache.At < SearchCacheTtl)
-        {
-            result = hitCache.Page;
-        }
-        else if (_source == "all")
-        {
-            // 两个源各取前 (页码+1) 页，合并按下载量排，再切当前页
-            var take = Math.Clamp((_page + 1) * PageSize, PageSize, 200);
-            var cfTask = ModCurseForge.SearchAsync(_kind, query, _sort, _version, _loader, 0, take, ct);
-            var mrTask = _kind == "world"
-                ? Task.FromResult(new CommunityPage(Array.Empty<CommunityHit>(), 0))
-                : ModCommunity.SearchAsync(_kind, query, _sort, _version, _category, _loader, 0, take, ct);
-            await Task.WhenAll(cfTask, mrTask).ConfigureAwait(true);
 
-            var cfPage = cfTask.Result;
-            var mrPage = mrTask.Result;
-            // 别按下载量全局排：CurseForge 的头部项目动辄上亿下载，
-            // 一排就把 Modrinth 的结果全挤到后面几页去了（用户看到的「全部里没有 Modrinth」就是这个）。
-            // 交错合并，两个源各占一半，去重仍按名称。
-            var merged = new List<CommunityHit>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (var i = 0; ; i++)
+        // 有缓存就先画出来，哪怕已经过期 —— 切分类时列表立刻有内容，
+        // 然后后台再刷新；只有确实没缓存时才显示「正在加载」
+        if (SearchCache.TryGetValue(cacheKey, out var cached) && cached.Page.Total >= 0)
+        {
+            _total = cached.Page.Total;
+            Render(cached.Page.Hits);
+            Describe(cached.Page);
+            if (DateTime.UtcNow - cached.At < SearchCacheTtl)
             {
-                var added = false;
-                if (i < cfPage.Hits.Count)
-                {
-                    var h = cfPage.Hits[i];
-                    if (seen.Add(h.Title.Trim())) merged.Add(h);
-                    added = true;
-                }
-                if (i < mrPage.Hits.Count)
-                {
-                    var h = mrPage.Hits[i];
-                    if (seen.Add(h.Title.Trim())) merged.Add(h);
-                    added = true;
-                }
-                if (!added) break;
+                _busy = false;
+                return;
             }
-
-            var total = 0;
-            var failed = true;
-            if (cfPage.Total >= 0) { total += cfPage.Total; failed = false; }
-            if (mrPage.Total >= 0) { total += mrPage.Total; failed = false; }
-
-            result = new CommunityPage(
-                merged.Skip(_page * PageSize).Take(PageSize).ToList(),
-                failed ? -1 : total);
+            status.Text = $"先显示上次的{KindName(_kind)}结果，正在后台更新…";
         }
         else
         {
-            result = _source == "curseforge"
-                ? await ModCurseForge.SearchAsync(_kind, query, _sort, _version, _loader,
-                    _page * PageSize, PageSize, ct).ConfigureAwait(true)
-                : await ModCommunity.SearchAsync(_kind, query, _sort, _version, _category, _loader,
-                    _page * PageSize, PageSize, ct).ConfigureAwait(true);
+            ShowLoading(_kind);
+            status.Text = $"正在从 {sourceName} 搜索{KindName(_kind)}…";
         }
 
+        CommunityPage result;
+        try
+        {
+            result = _source switch
+            {
+                "curseforge" => await ModCurseForge.SearchAsync(_kind, query, _sort, _version, _loader,
+                    _page * PageSize, PageSize, ct).ConfigureAwait(true),
+                "modrinth" => await ModCommunity.SearchAsync(_kind, query, _sort, _version, _category, _loader,
+                    _page * PageSize, PageSize, ct).ConfigureAwait(true),
+                _ => await FetchPageAsync(_kind, query, _sort, _version, _loader, _category, _page, ct).ConfigureAwait(true),
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            if (ct.IsCancellationRequested) return;   // 已经被下一次搜索顶掉了
+            _busy = false;
+            status.Text = $"搜索失败：{sourceName} 请求超时。";
+            return;
+        }
+        catch (Exception ex)
+        {
+            _busy = false;
+            status.Text = $"搜索失败：{ex.Message}";
+            return;
+        }
+
+        if (ct.IsCancellationRequested) return;
+
         // 失败（-1）不入缓存，下次还会重新试
-        if (result.Total >= 0 && !ct.IsCancellationRequested)
+        if (result.Total >= 0)
         {
             if (SearchCache.Count > 40) SearchCache.Clear();
             SearchCache[cacheKey] = (DateTime.UtcNow, result);
         }
 
-        if (ct.IsCancellationRequested) return;
         _busy = false;
 
         if (result.Total < 0)
@@ -498,12 +556,62 @@ public partial class PageDownloadCommunity : UserControl
 
         _total = result.Total;
         Render(result.Hits);
+        Describe(result);
 
-        var start = _page * PageSize + 1;
-        var end = Math.Min(_total, _page * PageSize + result.Hits.Count);
-        status.Text = _total == 0
-            ? $"没有找到匹配的{KindName(_kind)}，换个关键词或放宽筛选试试。"
-            : $"共 {ModCommunity.Human(_total)} {KindUnit(_kind)}，当前 {start}–{end}。（点开条目挑版本后下载）";
+        // 顺手把其它分类的第一页也取好，下次切过去就是秒开
+        WarmOtherKinds();
+    }
+
+    private static bool _warming;
+
+    /// <summary>
+    /// 后台预取其它分类的第一页（只取默认筛选），丢进同一个缓存。
+    /// 以前从「模组」切到「世界」要等一两个来回的 HTTPS 请求，就是这个缺口。
+    /// </summary>
+    private void WarmOtherKinds()
+    {
+        if (_warming) return;
+        _warming = true;
+
+        var current = _kind;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                foreach (var kind in new[] { "mods", "modpack", "datapack", "resourcepack", "shader", "world" })
+                {
+                    if (kind == current) continue;
+
+                    var key = $"all|{kind}||relevance||||0";
+                    if (SearchCache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < SearchCacheTtl) continue;
+
+                    // 用户正在自己搜/切的时候先让路，别抢带宽
+                    for (var i = 0; i < 15 && _busy; i++) await Task.Delay(200).ConfigureAwait(false);
+                    if (_busy) continue;
+
+                    try
+                    {
+                        var page = await FetchPageAsync(kind, "", "relevance", "", "", "", 0, CancellationToken.None)
+                            .ConfigureAwait(false);
+                        if (page.Total >= 0)
+                        {
+                            if (SearchCache.Count > 40) SearchCache.Clear();
+                            SearchCache[key] = (DateTime.UtcNow, page);
+                        }
+                    }
+                    catch
+                    {
+                        // 预取失败不影响任何事：用户真切过去时再按正常流程报错
+                    }
+
+                    await Task.Delay(400).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _warming = false;
+            }
+        });
     }
 
     /// <summary>
@@ -1795,10 +1903,19 @@ public partial class PageDownloadCommunity : UserControl
     }
 
     /// <summary>浮出「另存为」卡片，用户确认后给完整路径；取消给 null。</summary>
-    private async Task<string?> AskSaveAsAsync(CommunityFile file, string defaultDir)
+    private Task<string?> AskSaveAsAsync(CommunityFile file, string defaultDir)
     {
         var shell = WinMain.Current;
-        if (shell is null) return null;
+        if (shell is null) return Task.FromResult<string?>(null);
+
+        // macOS / Windows：直接用系统原生「保存」对话框，不再浮出自绘卡片。
+        // Available=false 只在面板起不来时才发生，那种情况退回自绘卡片兜底。
+        if (NativeDialogs.Supported)
+        {
+            var types = _detailKind == "mods" ? new[] { "jar" } : new[] { "zip" };
+            var (available, picked) = NativeDialogs.SaveFile("选择保存位置", SafeName(file.FileName), defaultDir, types);
+            if (available) return Task.FromResult(picked);   // picked 为 null = 用户点了取消
+        }
 
         // 注意顺序：必须先关卡片再交结果。否则 await 的续体会在 UI 线程上就地跑起来，
         // 里面下一张卡片刚 Show 出来就被这句 Close 关掉，界面看着像「点了没反应」
@@ -1811,7 +1928,7 @@ public partial class PageDownloadCommunity : UserControl
             tcs.TrySetResult(picked);
         };
         shell.ShowBuiltinModal(card);
-        return await tcs.Task.ConfigureAwait(true);
+        return tcs.Task;
     }
 
     /// <summary>
