@@ -41,7 +41,6 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
     private readonly string _versionId;
     private readonly ModConfig _config;
     private string _page = "overview";
-    private bool _booted;
     private bool _done;
 
     /// <summary>宿主（主窗口）监听这个事件来收起浮出层。</summary>
@@ -121,40 +120,9 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
                 e.Handled = true;
             }
         };
-        AttachedToVisualTree += async (_, _) =>
-        {
-            if (_booted) return;
-            _booted = true;
-            await FadeInAsync();
-        };
     }
 
     // ─────────────────────────── 外观与导航 ───────────────────────────
-
-    private async Task FadeInAsync()
-    {
-        try
-        {
-            var host = this.FindControl<StackPanel>("PageHost");
-            var translate = new TranslateTransform(0, 12);
-            if (host is not null) host.RenderTransform = translate;
-            Opacity = 0;
-            for (var i = 1; i <= 12; i++)
-            {
-                var t = i / 12.0;
-                var eased = 1 - Math.Pow(1 - t, 3);
-                Opacity = eased;
-                translate.Y = 12 * (1 - eased);
-                await Task.Delay(16);
-            }
-            Opacity = 1;
-            translate.Y = 0;
-        }
-        catch
-        {
-            Opacity = 1;
-        }
-    }
 
     private static Control Icon(string data, double size, Color color) => new Avalonia.Controls.Shapes.Path
     {

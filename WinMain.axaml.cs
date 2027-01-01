@@ -45,6 +45,7 @@ public partial class WinMain : Window
     private string _current = "";
     private readonly DateTime _openedAt = DateTime.Now;
     private Bitmap? _globalBackgroundBitmap;
+    private int _pageAnimationSerial;
 
     public WinMain()
     {
@@ -462,26 +463,29 @@ public partial class WinMain : Window
     }
 
     /// <summary>
-    /// 切页时淡入 + 轻微上浮。改成用 Avalonia 自己的 Transition 跑，交给渲染帧驱动，
-    /// 比之前手写的 Task.Delay 循环稳（不再掉帧、不会和滚动抢同一个线程）。
+    /// 切页时淡入 + 轻微上浮。所有切页动画都在渲染帧上启动；序号可以让快速连续切页时，
+    /// 旧动画的兜底回调不再把新页面突然拉回旧状态。
     /// </summary>
-    private static void AnimatePageIn(Control? page)
+    private void AnimatePageIn(Control? page)
     {
         if (page is null) return;
 
-        var shift = new TranslateTransform(0, 12)
+        var animationSerial = ++_pageAnimationSerial;
+        var shift = new TranslateTransform(0, 8)
         {
             Transitions = new Transitions
             {
                 new DoubleTransition
                 {
                     Property = TranslateTransform.YProperty,
-                    Duration = TimeSpan.FromMilliseconds(260),
+                    Duration = TimeSpan.FromMilliseconds(220),
                     Easing = new CubicEaseOut(),
                 },
             },
         };
 
+        // 缓存页面会再次进入这里，先清掉上一轮过渡，避免旧状态参与本轮动画。
+        page.Transitions = null;
         page.Opacity = 0;
         page.RenderTransform = shift;
         page.Transitions = new Transitions
@@ -489,23 +493,20 @@ public partial class WinMain : Window
             new DoubleTransition
             {
                 Property = OpacityProperty,
-                Duration = TimeSpan.FromMilliseconds(190),
+                Duration = TimeSpan.FromMilliseconds(180),
                 Easing = new CubicEaseOut(),
             },
         };
 
-        Dispatcher.UIThread.Post(() =>
+        void Finish()
         {
+            if (animationSerial != _pageAnimationSerial) return;
             page.Opacity = 1;
             shift.Y = 0;
-        }, DispatcherPriority.Render);
+        }
 
-        // 兜底：万一这一帧没跑起来（窗口最小化之类），半秒后也要保证页面是可见的
-        DispatcherTimer.RunOnce(() =>
-        {
-            page.Opacity = 1;
-            shift.Y = 0;
-        }, TimeSpan.FromMilliseconds(420));
+        Dispatcher.UIThread.Post(Finish, DispatcherPriority.Render);
+        DispatcherTimer.RunOnce(Finish, TimeSpan.FromMilliseconds(300));
     }
 
     /// <summary>从别的页面（实例设置的模组右键）跳到「资源下载」并直接打开某个项目的详情。</summary>
@@ -914,7 +915,7 @@ public partial class WinMain : Window
         {
             if (closed) return;
             closed = true;
-            _ = FadeOutAndRemoveAsync(card, host);
+            FadeOutAndRemove(card, host);
         }
 
         closeButton.Click += (_, _) => Close();
@@ -923,31 +924,37 @@ public partial class WinMain : Window
         card.Opacity = 0;
         var shift = new TranslateTransform(0, 8);
         card.RenderTransform = shift;
-        _ = AnimateToastIn(card, shift);
+        AnimateToastIn(card, shift);
 
         _ = CountDownAsync(cardWidth, barFill, Close);
     }
 
-    private static async Task AnimateToastIn(Control card, TranslateTransform shift)
+    private static void AnimateToastIn(Control card, TranslateTransform shift)
     {
-        try
+        card.Transitions = new Transitions
         {
-            const int steps = 8;
-            for (var i = 1; i <= steps; i++)
+            new DoubleTransition
             {
-                var t = i / (double)steps;
-                var eased = 1 - Math.Pow(1 - t, 3);
-                card.Opacity = eased;
-                shift.Y = 8 * (1 - eased);
-                await Task.Delay(14);
-            }
+                Property = OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(180),
+                Easing = new CubicEaseOut(),
+            },
+        };
+        shift.Transitions = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = TranslateTransform.YProperty,
+                Duration = TimeSpan.FromMilliseconds(220),
+                Easing = new CubicEaseOut(),
+            },
+        };
+
+        Dispatcher.UIThread.Post(() =>
+        {
             card.Opacity = 1;
             shift.Y = 0;
-        }
-        catch
-        {
-            card.Opacity = 1;
-        }
+        }, DispatcherPriority.Render);
     }
 
     private static async Task CountDownAsync(double width, Border bar, Action done)
@@ -970,21 +977,19 @@ public partial class WinMain : Window
         done();
     }
 
-    private static async Task FadeOutAndRemoveAsync(Control card, StackPanel host)
+    private static void FadeOutAndRemove(Control card, StackPanel host)
     {
-        try
+        card.Transitions = new Transitions
         {
-            for (var i = 1; i <= 7; i++)
+            new DoubleTransition
             {
-                card.Opacity = 1 - i / 8.0;
-                await Task.Delay(16);
-            }
-        }
-        catch
-        {
-            // 忽略
-        }
-        host.Children.Remove(card);
+                Property = OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(150),
+                Easing = new CubicEaseOut(),
+            },
+        };
+        card.Opacity = 0;
+        DispatcherTimer.RunOnce(() => host.Children.Remove(card), TimeSpan.FromMilliseconds(170));
     }
 
     private void OnTitleBarPressed(object? sender, PointerPressedEventArgs e)
