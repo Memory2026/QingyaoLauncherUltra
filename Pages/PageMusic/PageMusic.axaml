@@ -40,7 +40,7 @@
         </ControlTheme>
     </UserControl.Resources>
 
-    <Grid ClipToBounds="True" Background="{DynamicResource QaChromeBrush}">
+    <Grid ClipToBounds="True" Background="Transparent">
         <!-- 氛围背景：当前歌曲封面模糊放大 + 主题底色薄纱 -->
         <Image Name="AmbientImage" Stretch="UniformToFill" Opacity="0.34" IsVisible="False">
             <Image.Effect>

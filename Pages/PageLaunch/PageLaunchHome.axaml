@@ -1,16 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Qingyao.PageLaunchHome">
-    <Grid ClipToBounds="True" Background="{DynamicResource QaChromeBrush}">
-        <!-- 顶部主题色光晕：没有自定义背景图时给首页一层很淡的渐变，页面不再是一片平白 -->
-        <Border Name="HomeGlow" IsHitTestVisible="False" Height="260" VerticalAlignment="Top"
-                IsVisible="False" />
-        <!-- 个性化里设置的自定义背景图（只铺在首页），文字与卡片压在图上 -->
-        <Image Name="BackgroundImage" Stretch="UniformToFill" IsVisible="False"
-               HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
-        <Border Name="BackgroundVeil" IsVisible="False"
-                Background="{DynamicResource QaBaseBrush}" Opacity="0.22" />
-
+    <Grid ClipToBounds="True" Background="Transparent">
         <Grid Margin="12,14,12,14" ColumnDefinitions="*,2*" ColumnSpacing="14">
                 <!-- 左列：账户 + 启动主卡（约占 1/3 宽的淡灰蓝侧栏；头像/名字居中，底部宽描边启动按钮 + 两个描边按钮） -->
                 <Border Name="HeroCard" CornerRadius="16" MinHeight="556" Padding="16,14,16,14"

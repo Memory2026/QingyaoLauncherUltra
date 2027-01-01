@@ -9,6 +9,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using System.IO;
@@ -43,6 +44,7 @@ public partial class WinMain : Window
     private readonly ModServices _services = ModServices.Shared;
     private string _current = "";
     private readonly DateTime _openedAt = DateTime.Now;
+    private Bitmap? _globalBackgroundBitmap;
 
     public WinMain()
     {
@@ -59,6 +61,8 @@ public partial class WinMain : Window
             if (state == WindowState.Normal)
                 _services.Config.WindowSize = (Bounds.Width, Bounds.Height);
             _services.Config.Save();
+            _globalBackgroundBitmap?.Dispose();
+            _globalBackgroundBitmap = null;
             // 音乐服务（Java 子进程）跟着启动器一起收拾，并把播放设置写回配置
             ModMuonium.Shared.Shutdown();
         };
@@ -77,6 +81,9 @@ public partial class WinMain : Window
         AddNav(navBar, "music", ModLang.T("nav.music"), () => new PageMusic());
         AddNav(navBar, "settings", ModLang.T("nav.settings"), () => new PageSetup());
         AddNav(navBar, "tools", ModLang.T("nav.tools"), () => new PageTools());
+        ApplyGlobalBackground();
+
+        _services.Config.Changed += () => Dispatcher.UIThread.Post(ApplyGlobalBackground);
 
         // 换语言：导航立刻换字，当前页重建（侧栏词条也跟着换）
         ModLang.Changed += () => Dispatcher.UIThread.Post(() =>
@@ -177,6 +184,52 @@ public partial class WinMain : Window
                 if (_services.Game.IsRunning) SetHeaderStatus("游戏运行中");
             });
         };
+    }
+
+    // ---------- 全局自定义背景图 ----------
+
+    private void ApplyGlobalBackground()
+    {
+        var image = this.FindControl<Image>("GlobalBackgroundImage");
+        var veil = this.FindControl<Border>("GlobalBackgroundVeil");
+        if (image is null || veil is null) return;
+
+        var path = _services.Config.Text("", "appearance", "background_image").Trim();
+        try
+        {
+            if (path.Length == 0 || !File.Exists(path))
+            {
+                image.Source = null;
+                image.IsVisible = false;
+                image.Effect = null;
+                veil.IsVisible = false;
+                _globalBackgroundBitmap?.Dispose();
+                _globalBackgroundBitmap = null;
+                return;
+            }
+
+            var bitmap = new Bitmap(path);
+            var opacity = Math.Clamp(_services.Config.Number(40, "appearance", "background_opacity"), 0, 100) / 100.0;
+            var blur = Math.Clamp(_services.Config.Number(0, "appearance", "background_blur"), 0, 40);
+
+            image.Source = bitmap;
+            image.Opacity = opacity;
+            image.Effect = blur > 0 ? new BlurEffect { Radius = blur } : null;
+            image.IsVisible = true;
+            veil.IsVisible = true;
+
+            _globalBackgroundBitmap?.Dispose();
+            _globalBackgroundBitmap = bitmap;
+        }
+        catch
+        {
+            image.Source = null;
+            image.IsVisible = false;
+            image.Effect = null;
+            veil.IsVisible = false;
+            _globalBackgroundBitmap?.Dispose();
+            _globalBackgroundBitmap = null;
+        }
     }
 
     // ---------- 拖拽安装：把整合包 / 模组拖到窗口上就装（PCL 同款） ----------

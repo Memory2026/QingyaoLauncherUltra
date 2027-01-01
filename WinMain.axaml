@@ -23,11 +23,18 @@
         </Style>
     </Window.Styles>
     <Grid>
+        <!-- 全局自定义背景：位于所有页面与标题栏下方，不再局限于首页 -->
+        <Image Name="GlobalBackgroundImage" ZIndex="0" Stretch="UniformToFill"
+               IsVisible="False" IsHitTestVisible="False" />
+        <Border Name="GlobalBackgroundVeil" ZIndex="0" IsVisible="False"
+                Background="{DynamicResource QaBaseBrush}" Opacity="0.22"
+                IsHitTestVisible="False" />
+
         <Grid RowDefinitions="56,*">
         <!-- 顶部栏：品牌 + 导航（整条可拖动窗口） -->
         <Border Grid.Row="0"
                 Name="TitleBar"
-                Background="{DynamicResource QaChromeBrush}"
+                Background="{DynamicResource QaGlassBrush}"
                 BorderBrush="{DynamicResource QaLineBrush}"
                 BorderThickness="0,0,0,1"
                 PointerPressed="OnTitleBarPressed">

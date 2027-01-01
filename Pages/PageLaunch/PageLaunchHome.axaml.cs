@@ -46,7 +46,6 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
             RefreshAccount();
             RefreshInstanceInfo();
             UpdateGameState();
-            ApplyBackground();
         };
         DetachedFromVisualTree += (_, _) => UnsubscribeEvents();
     }
@@ -895,69 +894,6 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
         card.MinHeight = available > 520 ? available : 520;
     }
 
-    // ---------- 首页自定义背景图 ----------
-
-    private void ApplyBackground()
-    {
-        var image = C<Image>("BackgroundImage");
-        var veil = C<Border>("BackgroundVeil");
-        if (image is null || veil is null) return;
-
-        var cfg = _services.Config;
-        var path = cfg.Text("", "appearance", "background_image").Trim();
-        try
-        {
-            if (path.Length == 0 || !File.Exists(path))
-            {
-                image.IsVisible = false;
-                veil.IsVisible = false;
-                ApplyGlow(true);
-                return;
-            }
-
-            var bitmap = new Bitmap(path);
-            var opacity = Math.Clamp(cfg.Number(40, "appearance", "background_opacity"), 0, 100) / 100.0;
-            var blur = Math.Clamp(cfg.Number(0, "appearance", "background_blur"), 0, 40);
-
-            image.Source = bitmap;
-            image.Opacity = opacity;
-            image.Effect = blur > 0 ? new BlurEffect { Radius = blur } : null;
-            image.IsVisible = true;
-            veil.IsVisible = true;
-            ApplyGlow(false);
-        }
-        catch
-        {
-            image.IsVisible = false;
-            veil.IsVisible = false;
-            ApplyGlow(true);
-        }
-    }
-
-    /// <summary>首页顶部很淡的主题色渐变光晕：有自定义背景图时让位，没有时给页面一点层次。</summary>
-    private void ApplyGlow(bool visible)
-    {
-        var glow = C<Border>("HomeGlow");
-        if (glow is null) return;
-        if (!visible)
-        {
-            glow.IsVisible = false;
-            return;
-        }
-        var accent = ModTheme.ColorResource("QaAccentBrush", "#2B2F33");
-        glow.Background = new LinearGradientBrush
-        {
-            StartPoint = new RelativePoint(0.5, 0, RelativeUnit.Relative),
-            EndPoint = new RelativePoint(0.5, 1, RelativeUnit.Relative),
-            GradientStops = new GradientStops
-            {
-                new GradientStop(Color.FromArgb(30, accent.R, accent.G, accent.B), 0),
-                new GradientStop(Color.FromArgb(0, accent.R, accent.G, accent.B), 1),
-            },
-        };
-        glow.IsVisible = true;
-    }
-
     // ---------- 启动 ----------
 
     /// <summary>主窗口按 Cmd/Ctrl+Enter 时调到这里。</summary>
@@ -1077,6 +1013,5 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
         RefreshInstanceInfo();
         UpdateGameState();
         UpdateDefaultStatus();
-        ApplyBackground();
     }
 }

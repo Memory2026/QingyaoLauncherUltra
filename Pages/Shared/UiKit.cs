@@ -31,7 +31,7 @@ public static class UiKit
         target.Bind(property, new DynamicResourceExtension(key));
     }
 
-    /// <summary>一整页的滚动容器（淡灰底，白卡浮在上面）。</summary>
+    /// <summary>一整页的滚动容器（半透明表面，让全局自定义背景在卡片之间可见）。</summary>
     public static Control Page(params Control[] children)
     {
         var stack = new StackPanel
@@ -44,10 +44,10 @@ public static class UiKit
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Background = Res("QaChromeBrush", "#F7F7F7"),
+            Background = Res("QaGlassBrush", "#F7F7F7"),
             Content = stack,
         };
-        BindBrush(scroll, ScrollViewer.BackgroundProperty, "QaChromeBrush");
+        BindBrush(scroll, ScrollViewer.BackgroundProperty, "QaGlassBrush");
         return scroll;
     }
 
