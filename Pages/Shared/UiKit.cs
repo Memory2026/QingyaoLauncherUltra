@@ -44,10 +44,10 @@ public static class UiKit
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Background = Res("QaGlassBrush", "#F7F7F7"),
+            Background = Res("QaPageGlassBrush", "#F7F7F7"),
             Content = stack,
         };
-        BindBrush(scroll, ScrollViewer.BackgroundProperty, "QaGlassBrush");
+        BindBrush(scroll, ScrollViewer.BackgroundProperty, "QaPageGlassBrush");
         return scroll;
     }
 

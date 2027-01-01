@@ -59,7 +59,7 @@ public sealed class PageSideNav : UserControl
 
         var root = new Border
         {
-            Background = Res("QaBaseBrush", "#FFFFFF"),
+            Background = Res("QaPageGlassBrush", "#FFFFFF"),
             BorderBrush = Res("QaLineBrush", "#E6E6E6"),
             BorderThickness = new Thickness(0, 0, 1, 0),
             Child = new ScrollViewer
@@ -69,7 +69,7 @@ public sealed class PageSideNav : UserControl
                 Content = host,
             },
         };
-        UiKit.BindBrush(root, Border.BackgroundProperty, "QaBaseBrush");
+        UiKit.BindBrush(root, Border.BackgroundProperty, "QaPageGlassBrush");
         UiKit.BindBrush(root, Border.BorderBrushProperty, "QaLineBrush");
         Content = root;
 

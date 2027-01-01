@@ -107,8 +107,9 @@ public static class ModTheme
         Set("QaOnAccentBrush", onAccentHex);
         Set("QaHoverBrush", p.Hover);
 
-        // 首页自定义背景图上的磨砂卡底：半透明表面色，没有背景图时和实色几乎看不出差别
+        // 玻璃层：卡片保持较高不透明度，设置 / 工具的整页表面则留出更多背景可见区域
         Set("QaGlassBrush", WithAlpha(p.Surface, p.Dark ? 0.80 : 0.86));
+        Set("QaPageGlassBrush", WithAlpha(p.Surface, p.Dark ? 0.68 : 0.62));
         Set("QaGlass2Brush", WithAlpha(p.Surface2, p.Dark ? 0.72 : 0.80));
         Set("QaGlassInsetBrush", WithAlpha(p.Surface2, p.Dark ? 0.66 : 0.76));
 
