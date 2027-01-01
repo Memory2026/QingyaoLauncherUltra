@@ -57,7 +57,7 @@ public sealed class PageSideNav : UserControl
                 host.Children.Add(BuildEntry(item));
         }
 
-        Content = new Border
+        var root = new Border
         {
             Background = Res("QaBaseBrush", "#FFFFFF"),
             BorderBrush = Res("QaLineBrush", "#E6E6E6"),
@@ -69,8 +69,31 @@ public sealed class PageSideNav : UserControl
                 Content = host,
             },
         };
+        UiKit.BindBrush(root, Border.BackgroundProperty, "QaBaseBrush");
+        UiKit.BindBrush(root, Border.BorderBrushProperty, "QaLineBrush");
+        Content = root;
+
+        AttachedToVisualTree += (_, _) =>
+        {
+            if (_themeHooked) return;
+            _themeHooked = true;
+            ModTheme.ThemeChanged += OnThemeChanged;
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            if (!_themeHooked) return;
+            _themeHooked = false;
+            ModTheme.ThemeChanged -= OnThemeChanged;
+        };
 
         Select(initial, notify: false);
+    }
+
+    private bool _themeHooked;
+
+    private void OnThemeChanged(string _)
+    {
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => Select(_current, notify: false));
     }
 
     private Control BuildEntry(SideNavItem item)
@@ -160,6 +183,11 @@ public sealed class PageSideNav : UserControl
             entry.Label.Foreground = Res(on ? "QaTextBrush" : "QaTextDimBrush", on ? "#1B1B1B" : "#3D3D3D");
             if (entry.Icon.Child is Canvas canvas && canvas.Children.Count > 0 && canvas.Children[0] is Avalonia.Controls.Shapes.Path path)
                 path.Stroke = Res(on ? "QaTextBrush" : "QaMutedBrush", on ? "#1B1B1B" : "#6B7280");
+        }
+
+        foreach (var title in _groupTitles)
+        {
+            if (title is TextBlock block) block.Foreground = Res("QaMutedBrush", "#6B7280");
         }
 
         if (notify) Selected?.Invoke(key);

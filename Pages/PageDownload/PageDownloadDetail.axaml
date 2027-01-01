@@ -15,8 +15,8 @@
                     <Grid HorizontalAlignment="Center">
                         <TextBlock Name="HeroId" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center"
                                    Cursor="Hand" ToolTip.Tip="点一下可以改实例名" />
-                        <TextBox Name="NameBox" IsVisible="False" FontSize="22" FontWeight="SemiBold"
-                                 Width="320" HorizontalContentAlignment="Center" Padding="10,2" />
+                        <TextBox Name="NameBox" IsVisible="False" FontWeight="SemiBold"
+                                 Width="320" TextAlignment="Center" />
                     </Grid>
                     <TextBlock Name="NameHint" FontSize="11.5" TextWrapping="Wrap" MaxWidth="440"
                                TextAlignment="Center" HorizontalAlignment="Center" IsVisible="False" />

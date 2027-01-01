@@ -1,55 +1,94 @@
-<Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="Qingyao.PageLoginAuthlib"
-        Title="外置登录"
-        Width="560" Height="580"
-        MinWidth="500" MinHeight="540"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource QaBaseBrush}">
-    <Grid RowDefinitions="Auto,*,Auto" Margin="18">
-        <StackPanel Spacing="6">
-            <TextBlock Text="外置登录（authlib-injector）" Classes="h2" />
-            <TextBlock Text="适用于 LittleSkin、各家私服皮肤站等支持 Yggdrasil 的认证服务器；启动时会自动挂载 authlib-injector。"
-                       Classes="dim" TextWrapping="Wrap" />
-        </StackPanel>
-
-        <ScrollViewer Grid.Row="1" Margin="0,16,0,0">
-        <StackPanel Spacing="14">
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Qingyao.PageLoginAuthlib">
+    <!-- 启动器内置的外置登录对话框（不另开窗口）：跟正版登录一样由 WinMain 的模态层托起 -->
+    <Border Width="520" MaxHeight="600" CornerRadius="12" Padding="22,20,22,18"
+            Background="{DynamicResource QaSurfaceBrush}"
+            BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1"
+            BoxShadow="0 12 32 0 #22000000">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
             <StackPanel Spacing="6">
-                <TextBlock Text="认证服务器地址（API Root）" Classes="body" />
-                <TextBox Name="ApiBox" PlaceholderText="https://littleskin.cn/api/yggdrasil" />
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="外置登录（authlib-injector）" FontSize="18" FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource QaTextBrush}" />
+                    <Button Grid.Column="1" Name="CloseButton" Theme="{StaticResource QaIconButton}"
+                            VerticalAlignment="Center" ToolTip.Tip="取消">
+                        <Path Data="M5 5 L19 19 M19 5 L5 19"
+                              Stroke="{DynamicResource QaTextDimBrush}" StrokeThickness="1.7"
+                              StrokeLineCap="Round" Width="16" Height="16" Stretch="Uniform" />
+                    </Button>
+                </Grid>
+                <TextBlock Text="适用于 LittleSkin、各家私服皮肤站等支持 Yggdrasil 的认证服务器；启动时会自动挂载 authlib-injector。"
+                           Classes="dim" TextWrapping="Wrap" />
             </StackPanel>
 
-            <StackPanel Spacing="6">
-                <TextBlock Text="邮箱 / 用户名" Classes="body" />
-                <TextBox Name="UserBox" PlaceholderText="you@example.com" />
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="14">
+                    <TextBox Name="ApiBox" PlaceholderText="认证服务器地址（API Root）"
+                             ToolTip.Tip="例如 https://littleskin.cn/api/yggdrasil" />
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                        <TextBox Name="UserBox" PlaceholderText="邮箱 / 用户名"
+                                 ToolTip.Tip="例如 you@example.com" />
+                        <Button Grid.Column="1" Name="SavedAccountsButton"
+                                Theme="{StaticResource QaButton}"
+                                Width="38" Height="34" Padding="0"
+                                VerticalAlignment="Center"
+                                ToolTip.Tip="已保存的账户">
+                            <Path Data="M5 9 L12 16 L19 9"
+                                  Stroke="{DynamicResource QaTextDimBrush}" StrokeThickness="1.8"
+                                  StrokeLineCap="Round" StrokeJoin="Round"
+                                  Width="14" Height="14" Stretch="Uniform" />
+                        </Button>
+                    </Grid>
+
+                    <TextBox Name="PasswordBox" PasswordChar="●" PlaceholderText="密码" />
+
+                    <!-- 一个账号下有多个游戏角色时，这里展开让你挑（照 PCL 的「选择游戏账户」） -->
+                    <StackPanel Name="RoleGroup" Spacing="7" IsVisible="False">
+                        <TextBlock Text="选择游戏账户" Classes="body" />
+                        <TextBlock Text="这个账号在该服务器下有多个角色，点一个用它登录。" Classes="dim" TextWrapping="Wrap" />
+                        <StackPanel Name="RoleList" Spacing="6" />
+                    </StackPanel>
+
+                    <Border Classes="inset" Padding="12">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="状态" Classes="body" />
+                            <TextBlock Name="StatusText" Classes="dim" TextWrapping="Wrap"
+                                       Text="填好上面三项后点「登录」。密码只用于这一次向认证服务器换令牌，不会被保存。" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Name="CancelButton" Content="取消" Theme="{StaticResource QaButton}" Width="90" Height="36" />
+                <Button Name="LoginButton" Content="登录" Theme="{StaticResource QaPrimaryButton}" Width="110" Height="36" />
             </StackPanel>
 
-            <StackPanel Spacing="6">
-                <TextBlock Text="密码" Classes="body" />
-                <TextBox Name="PasswordBox" PasswordChar="●" />
-            </StackPanel>
-
-            <!-- 一个账号下有多个游戏角色时，这里展开让你挑（照 PCL 的「选择游戏账户」） -->
-            <StackPanel Name="RoleGroup" Spacing="7" IsVisible="False">
-                <TextBlock Text="选择游戏账户" Classes="body" />
-                <TextBlock Text="这个账号在该服务器下有多个角色，点一个用它登录。" Classes="dim" TextWrapping="Wrap" />
-                <StackPanel Name="RoleList" Spacing="6" />
-            </StackPanel>
-
-            <Border Classes="inset" Padding="12">
-                <StackPanel Spacing="6">
-                    <TextBlock Text="状态" Classes="body" />
-                    <TextBlock Name="StatusText" Classes="dim" TextWrapping="Wrap"
-                               Text="填好上面三项后点「登录」。密码只用于这一次向认证服务器换令牌，不会被保存。" />
+            <!-- 登录成功后询问是否保存账户信息（盖在表单上，选择后才关闭对话框） -->
+            <Border Grid.RowSpan="3" Name="SavePromptPanel" ZIndex="2" IsVisible="False"
+                    Background="{DynamicResource QaSurfaceBrush}"
+                    BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="24,20">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                            Spacing="12" MaxWidth="390">
+                    <TextBlock Text="是否保存账户信息？" FontSize="17" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" TextAlignment="Center"
+                               Foreground="{DynamicResource QaTextBrush}" />
+                    <TextBlock Text="保存后，下次打开外置登录时可以直接在邮箱 / 用户名的下拉菜单中选择这个账户并自动登录。密码会加密保存在本机。"
+                               Classes="dim" TextWrapping="Wrap" TextAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                Spacing="10" Margin="0,8,0,0">
+                        <Button Name="DontSaveButton" Content="不保存"
+                                Theme="{StaticResource QaButton}" Width="96" Height="36" />
+                        <Button Name="SaveAccountButton" Content="保存"
+                                Theme="{StaticResource QaPrimaryButton}" Width="110" Height="36" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
-        </StackPanel>
-        </ScrollViewer>
-
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-            <Button Name="CancelButton" Content="取消" Theme="{StaticResource QaButton}" Width="90" Height="36" />
-            <Button Name="LoginButton" Content="登录" Theme="{StaticResource QaPrimaryButton}" Width="110" />
-        </StackPanel>
-    </Grid>
-</Window>
+        </Grid>
+    </Border>
+</UserControl>

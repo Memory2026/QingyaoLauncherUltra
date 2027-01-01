@@ -1,75 +1,307 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Qingyao.PageLaunchHome">
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <Grid Margin="18,16,18,18">
-            <StackPanel Spacing="14">
-                <Border Classes="card">
-                    <StackPanel Spacing="14">
-                        <Grid ColumnDefinitions="Auto,*,Auto">
-                            <Border Width="76" Height="76" CornerRadius="10"
-                                    Background="{DynamicResource QaSurface2Brush}"
-                                    BorderBrush="{DynamicResource QaLineBrush}"
-                                    BorderThickness="1" ClipToBounds="True">
-                                <Image Name="AvatarImage" Stretch="UniformToFill" />
-                            </Border>
-                            <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Spacing="6">
-                                <TextBlock Name="AccountTitle" Text="未登录" Classes="title" />
-                                <TextBlock Name="AccountSub" Text="点右上角图标选择登录方式" Classes="body" />
-                            </StackPanel>
-                            <Button Grid.Column="2" Name="AccountMenuButton" Theme="{StaticResource QaIconButton}"
-                                    VerticalAlignment="Top" HorizontalAlignment="Right"
-                                    ToolTip.Tip="账户：登录 / 切换 / 退出">
-                                <Path Data="M12 11.6a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6Z M4.7 19.9c0-3.3 3.3-5.6 7.3-5.6s7.3 2.3 7.3 5.6"
-                                      Stroke="{DynamicResource QaTextBrush}" StrokeThickness="1.5"
-                                      StrokeLineCap="Round" StrokeJoin="Round"
-                                      Width="21" Height="21" Stretch="Uniform" />
-                            </Button>
-                        </Grid>
+    <Grid ClipToBounds="True" Background="{DynamicResource QaChromeBrush}">
+        <!-- 顶部主题色光晕：没有自定义背景图时给首页一层很淡的渐变，页面不再是一片平白 -->
+        <Border Name="HomeGlow" IsHitTestVisible="False" Height="260" VerticalAlignment="Top"
+                IsVisible="False" />
+        <!-- 个性化里设置的自定义背景图（只铺在首页），文字与卡片压在图上 -->
+        <Image Name="BackgroundImage" Stretch="UniformToFill" IsVisible="False"
+               HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+        <Border Name="BackgroundVeil" IsVisible="False"
+                Background="{DynamicResource QaBaseBrush}" Opacity="0.22" />
 
-                        <Grid Name="OfflineForm" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto"
-                              ColumnSpacing="10" RowSpacing="10" IsVisible="False">
-                            <TextBlock Text="用户名" VerticalAlignment="Center" Classes="body" />
-                            <TextBox Grid.Column="1" Name="UsernameBox" PlaceholderText="修竹泽" />
-                            <Button Grid.Row="1" Grid.Column="1" Name="SaveOfflineButton"
-                                    Content="保存离线账户" HorizontalAlignment="Stretch"
-                                    Theme="{StaticResource QaButton}" />
-                        </Grid>
+        <Grid Margin="12,14,12,14" ColumnDefinitions="*,2*" ColumnSpacing="14">
+                <!-- 左列：账户 + 启动主卡（约占 1/3 宽的淡灰蓝侧栏；头像/名字居中，底部宽描边启动按钮 + 两个描边按钮） -->
+                <Border Name="HeroCard" CornerRadius="16" MinHeight="556" Padding="16,14,16,14"
+                        Background="{DynamicResource QaAccentDimBrush}"
+                        BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1">
+                    <Grid RowDefinitions="Auto,*,Auto">
+                        <!-- 顶栏：右上角账户菜单（登录 / 切换 / 退出） -->
+                        <Button Grid.Row="0" Name="AccountMenuButton"
+                                Theme="{StaticResource QaIconButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Top"
+                                ToolTip.Tip="账户：登录 / 切换 / 退出">
+                            <Path Data="M12 11.6a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6Z M4.7 19.9c0-3.3 3.3-5.6 7.3-5.6s7.3 2.3 7.3 5.6"
+                                  Stroke="{DynamicResource QaTextBrush}" StrokeThickness="1.5"
+                                  StrokeLineCap="Round" StrokeJoin="Round"
+                                  Width="21" Height="21" Stretch="Uniform" />
+                        </Button>
 
-                        <StackPanel Name="AccountListPanel" Spacing="6" IsVisible="False" />
-                    </StackPanel>
-                </Border>
-
-                <Border Classes="card">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="启动" Classes="h2" />
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <Button Grid.Column="0" Name="LaunchButton" Theme="{StaticResource QaLaunchButton}"
-                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                    VerticalContentAlignment="Center">
-                                <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock Name="LaunchText" Text="启动游戏" FontSize="19" FontWeight="SemiBold"
-                                               HorizontalAlignment="Center"
+                        <!-- 中央：正常状态显示头像 + 账户名；点击切换账户后换成可滚动的账户列表 -->
+                        <Grid Grid.Row="1" Margin="0,10,0,0">
+                            <StackPanel Name="AccountHeaderPanel" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                        Spacing="16">
+                                <Border Name="AvatarHost" Width="80" Height="80" CornerRadius="16"
+                                        ClipToBounds="True" Background="Transparent"
+                                        HorizontalAlignment="Center" Cursor="Hand"
+                                        ToolTip.Tip="点击切换账户">
+                                    <Image Name="AvatarImage" Stretch="UniformToFill" />
+                                </Border>
+                                <StackPanel Name="AccountNameBlock" Spacing="4" HorizontalAlignment="Center"
+                                            Cursor="Hand">
+                                    <TextBlock Name="AccountTitle" Text="未登录" FontSize="22" FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" TextAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" MaxWidth="330"
                                                Foreground="{DynamicResource QaTextBrush}" />
-                                    <TextBlock Name="LaunchSubText" Text="" FontSize="11.5"
-                                               HorizontalAlignment="Center"
+                                    <TextBlock Name="AccountSub" Text="选择一种登录方式，或直接使用离线账户"
+                                               FontSize="15" HorizontalAlignment="Center"
+                                               TextAlignment="Center" TextTrimming="CharacterEllipsis"
+                                               MaxWidth="330"
                                                Foreground="{DynamicResource QaMutedBrush}" />
                                 </StackPanel>
-                            </Button>
-                            <Button Grid.Column="1" Name="StopButton" Content="停止" Width="110"
-                                    Theme="{StaticResource QaButton}" IsVisible="False" />
+
+                                <!-- 未登录时的三种登录入口，一眼就能找到 -->
+                                <StackPanel Name="LoginOptionsPanel" Spacing="8" Width="308"
+                                            HorizontalAlignment="Center" IsVisible="False">
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                        <Button Name="MsLoginButton" Content="正版登录"
+                                                Theme="{StaticResource QaPrimaryButton}"
+                                                Height="36" FontSize="13" HorizontalAlignment="Stretch" />
+                                        <Button Grid.Column="1" Name="OfflineLoginButton" Content="离线登录"
+                                                Theme="{StaticResource QaButton}"
+                                                Height="36" FontSize="13" HorizontalAlignment="Stretch" />
+                                    </Grid>
+                                    <Button Name="ExternalLoginButton" Content="外置登录（authlib-injector）"
+                                            Theme="{StaticResource QaButton}"
+                                            Height="36" FontSize="13" HorizontalAlignment="Stretch" />
+                                    <TextBlock Text="登录后可以联机、使用正版皮肤；离线账户也能直接启动。"
+                                               FontSize="11.5" TextWrapping="Wrap" TextAlignment="Center"
+                                               Foreground="{DynamicResource QaMutedBrush}" />
+                                </StackPanel>
+
+                                <!-- 离线登录表单 -->
+                                <StackPanel Name="OfflineForm" Spacing="8" Width="308"
+                                            HorizontalAlignment="Center" IsVisible="False">
+                                    <TextBox Name="UsernameBox" PlaceholderText="游戏内名字（最多 16 个字符）" />
+                                    <Button Name="SaveOfflineButton"
+                                            Content="保存离线账户" Theme="{StaticResource QaPrimaryButton}"
+                                            Height="36" HorizontalAlignment="Stretch" FontSize="13" />
+                                    <Button Name="CancelOfflineButton" Content="返回其他登录方式"
+                                            Theme="{StaticResource QaGhostButton}"
+                                            Height="26" Padding="4,0" FontSize="12"
+                                            HorizontalAlignment="Left" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- 切换账户列表（点头像 / 名字或菜单「切换账户」后显示）：列表区域可上下滚动 -->
+                            <Grid Name="AccountPickerPanel" RowDefinitions="*,Auto" IsVisible="False"
+                                  Margin="0,2,0,0">
+                                <ScrollViewer Name="AccountListScroll"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Name="AccountListPanel" Spacing="8" Margin="0,0,4,0" />
+                                </ScrollViewer>
+                                <Button Grid.Row="1" Name="AddAccountButton"
+                                        Theme="{StaticResource QaButton}"
+                                        Width="46" Height="46" Padding="0" CornerRadius="12"
+                                        HorizontalAlignment="Center" Margin="0,10,0,0"
+                                        ToolTip.Tip="添加账户">
+                                    <Path Data="M10 8.6a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z M3.8 19c0-2.9 2.8-4.9 6.2-4.9s6.2 2 6.2 4.9 M18.6 7.2 V13 M15.8 10.1 H21.4"
+                                          Stroke="{DynamicResource QaAccentBrush}" StrokeThickness="1.8"
+                                          StrokeLineCap="Round" StrokeJoin="Round"
+                                          Width="21" Height="21" Stretch="Uniform" />
+                                </Button>
+                            </Grid>
                         </Grid>
-                        <!-- 版本选择 / 版本设置：对半分 -->
-                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                            <Button Grid.Column="0" Name="PickVersionButton" Content="选择版本"
-                                    Theme="{StaticResource QaButton}" HorizontalAlignment="Stretch" />
-                            <Button Grid.Column="1" Name="VersionSettingsButton" Content="版本设置"
-                                    Theme="{StaticResource QaButton}" HorizontalAlignment="Stretch" />
-                        </Grid>
-                        <TextBlock Name="LaunchStatus" Classes="dim" TextWrapping="Wrap" Text="" />
-                    </StackPanel>
+
+                        <!-- 底部：宽描边启动按钮（蓝色主字 + 灰色实例名）+ 两个并排描边按钮 -->
+                        <StackPanel Grid.Row="2" Spacing="14">
+                            <Grid>
+                                <Button Name="LaunchButton" Theme="{StaticResource QaOutlineAccentButton}"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+                                    <StackPanel Spacing="2" HorizontalAlignment="Center">
+                                        <TextBlock Name="LaunchText" Text="启动游戏" FontSize="19" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Center"
+                                                   Foreground="{DynamicResource QaAccentBrush}" />
+                                        <TextBlock Name="LaunchSubText" Text="还没有选择版本，点这里挑一个实例"
+                                                   FontSize="15" MaxWidth="300" MaxLines="1"
+                                                   HorizontalAlignment="Center" TextAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource QaMutedBrush}" />
+                                    </StackPanel>
+                                </Button>
+                                <ProgressBar Name="LaunchProgress" IsIndeterminate="True" IsVisible="False"
+                                             Height="3" Margin="24,0,24,4" VerticalAlignment="Bottom"
+                                             IsHitTestVisible="False"
+                                             Background="#33000000"
+                                             Foreground="{DynamicResource QaAccentBrush}" />
+                            </Grid>
+                            <Button Name="StopButton" Content="停止游戏" Theme="{StaticResource QaDangerButton}"
+                                    HorizontalAlignment="Stretch" IsVisible="False" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                                <Button Name="PickVersionButton" Theme="{StaticResource QaOutlineButton}"
+                                        Content="实例选择" ToolTip.Tip="选择要启动的游戏实例" />
+                                <Button Grid.Column="1" Name="VersionSettingsButton"
+                                        Theme="{StaticResource QaOutlineButton}"
+                                        Content="实例设置" ToolTip.Tip="打开当前实例的设置" />
+                            </Grid>
+                            <TextBlock Name="LaunchStatus" FontSize="11.5" TextWrapping="Wrap"
+                                       TextAlignment="Center" HorizontalAlignment="Center"
+                                       Margin="0,-4,0,-4" IsVisible="False"
+                                       Text="选好版本和账户后，点上面的按钮启动游戏。"
+                                       Foreground="{DynamicResource QaMutedBrush}" />
+                        </StackPanel>
+                    </Grid>
                 </Border>
-            </StackPanel>
-        </Grid>
-    </ScrollViewer>
+
+                <!-- 右列：当前实例信息卡（实例名/标签/摘要/模组与目录入口），不再显示启动日志 -->
+                <StackPanel Grid.Column="1" Spacing="14">
+                    <Border Classes="card glass" Padding="18,16,18,16">
+                        <StackPanel Spacing="14">
+                            <!-- 实例头：方块图标 + 实例名 + 三枚标签 -->
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                                <Border Width="58" Height="58" CornerRadius="12"
+                                        Background="{DynamicResource QaSurface2Brush}"
+                                        BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1">
+                                    <Image Name="InstanceIcon" Width="42" Height="42" Stretch="Uniform"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           RenderOptions.BitmapInterpolationMode="None" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                                    <TextBlock Name="InstanceName" Text="尚未选择版本" FontSize="18" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource QaTextBrush}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Border Classes="chip">
+                                            <TextBlock Name="InstanceVersionChip" Classes="dim" Text="未选择" />
+                                        </Border>
+                                        <Border Classes="chip accent">
+                                            <TextBlock Name="LoaderChip" Classes="dim" Text="原版"
+                                                       Foreground="{DynamicResource QaAccentBrush}" />
+                                        </Border>
+                                        <Border Classes="chip">
+                                            <TextBlock Name="MemoryChip" Classes="dim" Text="2048 MB" />
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- 四个摘要小块（左） + 实例相关入口（右） -->
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto"
+                                  ColumnSpacing="10" RowSpacing="10">
+                                <Border Classes="inset" Padding="10,9">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                                        <Border Width="30" Height="30" CornerRadius="8"
+                                                Background="{DynamicResource QaAccentDimBrush}"
+                                                VerticalAlignment="Center">
+                                            <Viewbox Width="15" Height="15" HorizontalAlignment="Center"
+                                                     VerticalAlignment="Center">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="M12 3.4 L20 7.6 V16.4 L12 20.6 L4 16.4 V7.6 Z M4 7.6 L12 11.8 L20 7.6 M12 11.8 V20.6"
+                                                          Stroke="{DynamicResource QaAccentBrush}" StrokeThickness="1.8"
+                                                          StrokeLineCap="Round" StrokeJoin="Round" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="加载器" Classes="dim" FontSize="11" />
+                                            <TextBlock Name="InfoLoader" Text="原版（Vanilla）" FontSize="13"
+                                                       FontWeight="Medium" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource QaTextBrush}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Grid.Column="1" Classes="inset" Padding="10,9">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                                        <Border Width="30" Height="30" CornerRadius="8"
+                                                Background="{DynamicResource QaAccentDimBrush}"
+                                                VerticalAlignment="Center">
+                                            <Viewbox Width="15" Height="15" HorizontalAlignment="Center"
+                                                     VerticalAlignment="Center">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="M4 7 H20 M4 12 H20 M4 17 H20 M9 7 V4.5 M9 7 V9.5 M15 12 V9.5 M15 12 V14.5 M8 17 V14.5 M8 17 V19.5"
+                                                          Stroke="{DynamicResource QaAccentBrush}" StrokeThickness="1.8"
+                                                          StrokeLineCap="Round" StrokeJoin="Round" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="内存分配" Classes="dim" FontSize="11" />
+                                            <TextBlock Name="InfoMemory" Text="—" FontSize="13"
+                                                       FontWeight="Medium" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource QaTextBrush}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Grid.Row="1" Classes="inset" Padding="10,9">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                                        <Border Width="30" Height="30" CornerRadius="8"
+                                                Background="{DynamicResource QaAccentDimBrush}"
+                                                VerticalAlignment="Center">
+                                            <Viewbox Width="15" Height="15" HorizontalAlignment="Center"
+                                                     VerticalAlignment="Center">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="M5 9 H17 V14 A6 6 0 0 1 5 14 Z M17 10 H19 A2 2 0 0 1 19 14 H17 M4 20 H18"
+                                                          Stroke="{DynamicResource QaAccentBrush}" StrokeThickness="1.8"
+                                                          StrokeLineCap="Round" StrokeJoin="Round" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="Java" Classes="dim" FontSize="11" />
+                                            <TextBlock Name="InfoJava" Text="自动探测" FontSize="13"
+                                                       FontWeight="Medium" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource QaTextBrush}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Grid.Row="1" Grid.Column="1" Classes="inset" Padding="10,9">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                                        <Border Width="30" Height="30" CornerRadius="8"
+                                                Background="{DynamicResource QaAccentDimBrush}"
+                                                VerticalAlignment="Center">
+                                            <Viewbox Width="15" Height="15" HorizontalAlignment="Center"
+                                                     VerticalAlignment="Center">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="M5 19 V11 M12 19 V5 M19 19 V14 M4 19 H20"
+                                                          Stroke="{DynamicResource QaAccentBrush}" StrokeThickness="1.8"
+                                                          StrokeLineCap="Round" StrokeJoin="Round" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="启动次数" Classes="dim" FontSize="11" />
+                                            <TextBlock Name="InfoCount" Text="—" FontSize="13"
+                                                       FontWeight="Medium" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource QaTextBrush}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <StackPanel Grid.Column="1" Width="150" Spacing="8" VerticalAlignment="Center">
+                                <Button Name="ModsButton" Theme="{StaticResource QaTileButton}"
+                                        HorizontalAlignment="Stretch" Height="42"
+                                        ToolTip.Tip="管理当前实例的模组">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Path Data="M5 5 H10.6 A2.4 2.4 0 1 1 15.4 5 H19 V10.6 A2.4 2.4 0 1 1 19 15.4 V19 H15.4 A2.4 2.4 0 1 1 10.6 19 H5 V15.4 A2.4 2.4 0 1 1 5 10.6 Z"
+                                              Stroke="{DynamicResource QaTextDimBrush}" StrokeThickness="1.9"
+                                              StrokeLineCap="Round" StrokeJoin="Round"
+                                              Width="15" Height="15" Stretch="Uniform" />
+                                        <TextBlock Text="模组管理" FontSize="13"
+                                                   Foreground="{DynamicResource QaTextBrush}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Name="OpenDirButton" Theme="{StaticResource QaTileButton}"
+                                        HorizontalAlignment="Stretch" Height="42"
+                                        ToolTip.Tip="打开当前实例的游戏目录">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Path Data="M3.6 7.6 A1.8 1.8 0 0 1 5.4 5.8 H9.2 L11.2 8.2 H18.6 A1.8 1.8 0 0 1 20.4 10 V17.4 A1.8 1.8 0 0 1 18.6 19.2 H5.4 A1.8 1.8 0 0 1 3.6 17.4 Z"
+                                              Stroke="{DynamicResource QaTextDimBrush}" StrokeThickness="1.9"
+                                              StrokeLineCap="Round" StrokeJoin="Round"
+                                              Width="15" Height="15" Stretch="Uniform" />
+                                        <TextBlock Text="打开目录" FontSize="13"
+                                                   Foreground="{DynamicResource QaTextBrush}" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+    </Grid>
 </UserControl>

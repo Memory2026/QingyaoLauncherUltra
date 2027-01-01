@@ -1,0 +1,498 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Qingyao.PageMusic">
+    <UserControl.Resources>
+        <ControlTheme x:Key="QaMusicNav" TargetType="Button" BasedOn="{StaticResource QaButton}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="11,0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource QaTextDimBrush}" />
+        </ControlTheme>
+        <ControlTheme x:Key="QaMusicPlay" TargetType="Button" BasedOn="{StaticResource QaButton}">
+            <Setter Property="Background" Value="{DynamicResource QaAccentBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="42" />
+            <Setter Property="Height" Value="42" />
+            <Setter Property="CornerRadius" Value="21" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style Selector="^:pointerover /template/ Border#Root">
+                <Setter Property="Background" Value="{DynamicResource QaAccentHoverBrush}" />
+            </Style>
+        </ControlTheme>
+        <ControlTheme x:Key="QaMusicChip" TargetType="Button" BasedOn="{StaticResource QaButton}">
+            <Setter Property="Background" Value="{DynamicResource QaSurface2Brush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="CornerRadius" Value="15" />
+            <Setter Property="Padding" Value="13,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource QaTextDimBrush}" />
+        </ControlTheme>
+    </UserControl.Resources>
+
+    <Grid ClipToBounds="True" Background="{DynamicResource QaChromeBrush}">
+        <!-- 氛围背景：当前歌曲封面模糊放大 + 主题底色薄纱 -->
+        <Image Name="AmbientImage" Stretch="UniformToFill" Opacity="0.34" IsVisible="False">
+            <Image.Effect>
+                <BlurEffect Radius="100" />
+            </Image.Effect>
+        </Image>
+        <Border Name="AmbientVeil" Background="{DynamicResource QaChromeBrush}" Opacity="0.50" />
+
+        <Grid RowDefinitions="*,Auto">
+            <!-- ======================= 主体：侧栏 + 内容 ======================= -->
+            <Grid Grid.Row="0" ColumnDefinitions="224,*">
+                <!-- 左侧栏 -->
+                <Border Background="{DynamicResource QaGlassBrush}"
+                        BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="0,0,1,0">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="11,16,11,18" Spacing="4">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="5,0,0,12">
+                                <Border Width="36" Height="36" CornerRadius="11"
+                                        Background="{DynamicResource QaAccentBrush}">
+                                    <Viewbox Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Data="M4 20 V10 M9.5 20 V4 M15 20 V13 M20.5 20 V7"
+                                                  Stroke="{DynamicResource QaOnAccentBrush}" StrokeThickness="2.4"
+                                                  StrokeLineCap="Round" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
+                                    <TextBlock Text="音乐" FontSize="17" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource QaTextBrush}" />
+                                    <TextBlock Text="Muonium" FontSize="10.5" LetterSpacing="1.2"
+                                               Foreground="{DynamicResource QaMutedBrush}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Button Name="DiscoverButton" Theme="{StaticResource QaMusicNav}">
+                                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                                    <Viewbox Width="16" Height="16">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Data="M12 3.4 A8.6 8.6 0 1 0 12 20.6 A8.6 8.6 0 1 0 12 3.4 Z M15.6 8.4 L13.6 13.6 L8.4 15.6 L10.4 10.4 Z"
+                                                  Stroke="{DynamicResource QaTextDimBrush}" StrokeThickness="1.7"
+                                                  StrokeLineCap="Round" StrokeJoin="Round" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Name="DiscoverNavText" Text="发现音乐" FontSize="13" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource QaTextBrush}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Name="FavoritesButton" Theme="{StaticResource QaMusicNav}">
+                                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                                    <Viewbox Width="16" Height="16">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Data="M12 20.2 C6.2 15.8 3.8 12.6 3.8 9.6 A4.4 4.4 0 0 1 12 7.2 A4.4 4.4 0 0 1 20.2 9.6 C20.2 12.6 17.8 15.8 12 20.2 Z"
+                                                  Stroke="{DynamicResource QaTextDimBrush}" StrokeThickness="1.7"
+                                                  StrokeLineCap="Round" StrokeJoin="Round" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Name="FavoritesNavText" Text="我的收藏" FontSize="13" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource QaTextBrush}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Name="QueueNavButton" Theme="{StaticResource QaMusicNav}">
+                                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                                    <Viewbox Width="16" Height="16">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Data="M4 6 H20 M4 11 H14 M4 16 H12 M18 17 A2 2 0 1 1 14 17 A2 2 0 0 1 18 17 Z M18 17 V6 L21 8"
+                                                  Stroke="{DynamicResource QaTextDimBrush}" StrokeThickness="1.7"
+                                                  StrokeLineCap="Round" StrokeJoin="Round" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Name="QueueNavText" Text="播放队列" FontSize="13" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource QaTextBrush}" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Name="ChartsToggleButton" Theme="{StaticResource QaMusicNav}"
+                                    Height="26" Padding="10,0" Margin="0,12,0,2"
+                                    HorizontalContentAlignment="Stretch">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="排行榜" FontSize="11" LetterSpacing="1" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource QaMutedBrush}" />
+                                    <Path Grid.Column="1" Name="ChartsChevron"
+                                          Data="M5 9 L12 16 L19 9"
+                                          Stroke="{DynamicResource QaMutedBrush}" StrokeThickness="1.7"
+                                          StrokeLineCap="Round" StrokeJoin="Round"
+                                          Width="10" Height="10" Stretch="Uniform"
+                                          VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" />
+                                </Grid>
+                            </Button>
+                            <StackPanel Name="ChartsPanel" Spacing="2" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+
+                <!-- 右侧内容区 -->
+                <Grid Grid.Column="1" RowDefinitions="Auto,*">
+                    <!-- 顶部标题 + 搜索 -->
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="20,14,20,8">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <Button Name="BackButton" Theme="{StaticResource QaIconButton}" Width="32" Height="32"
+                                    IsVisible="False" ToolTip.Tip="返回发现">
+                                <Viewbox Width="18" Height="18">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M15 5 L8 12 L15 19" Stroke="{DynamicResource QaTextBrush}"
+                                              StrokeThickness="1.9" StrokeLineCap="Round" StrokeJoin="Round" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Name="ViewTitle" Text="发现音乐" FontSize="21" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource QaTextBrush}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Name="ViewSub" Text="" FontSize="12"
+                                           Foreground="{DynamicResource QaMutedBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </StackPanel>
+                        <Grid Grid.Column="2" ColumnDefinitions="Auto,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                            <TextBox Name="SearchBox" Width="252"
+                                     PlaceholderText="搜索歌曲、歌手、专辑…" />
+                            <Button Grid.Column="1" Name="SearchButton" Content="搜索"
+                                    Theme="{StaticResource QaPrimaryButton}" Height="34" Padding="16,0" FontSize="12.5"
+                                    VerticalAlignment="Center" />
+                        </Grid>
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1" Name="MainScroll"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                        <Grid Margin="20,4,20,24">
+                            <!-- 发现页 -->
+                            <StackPanel Name="DiscoverView" Spacing="18">
+                                <!-- Hero -->
+                                <Border CornerRadius="14" ClipToBounds="True" Padding="22,20,22,18"
+                                        Background="{DynamicResource QaSurfaceBrush}"
+                                        BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="7">
+                                            <TextBlock Text="发现好音乐" FontSize="25" FontWeight="Bold"
+                                                       Foreground="{DynamicResource QaTextBrush}" />
+                                            <TextBlock Text="搜索、榜单、收藏与歌词，一个页面全搞定。点一点热搜词，马上开听。"
+                                                       FontSize="12.5" Foreground="{DynamicResource QaMutedBrush}"
+                                                       TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
+                                            <WrapPanel Name="HotChips" Margin="0,6,0,0" />
+                                        </StackPanel>
+                                        <Grid Grid.Column="1" Width="150" Height="104" Margin="12,0,0,0">
+                                            <Ellipse Width="110" Height="110" Fill="{DynamicResource QaAccentBrush}"
+                                                     Opacity="0.14" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <Ellipse Width="66" Height="66" Fill="{DynamicResource QaAccentBrush}"
+                                                     Opacity="0.20" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                     Margin="0,0,26,0" />
+                                            <Viewbox Width="72" Height="72" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                     Margin="0,0,24,0" Opacity="0.85">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="M9 18 V6 L19 4 V16 M9 18 A2.4 2.4 0 1 1 4.2 18 A2.4 2.4 0 0 1 9 18 Z M19 16 A2.4 2.4 0 1 1 14.2 16 A2.4 2.4 0 0 1 19 16 Z"
+                                                          Fill="{DynamicResource QaAccentBrush}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+
+                                <!-- 排行榜 -->
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="排行榜" Classes="h2" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Name="RefreshDiscoverButton" Content="刷新"
+                                                Theme="{StaticResource QaGhostButton}" Height="28" Padding="8,0"
+                                                FontSize="12" />
+                                    </Grid>
+                                    <TextBlock Name="ChartsStatus" Text="正在加载排行榜…" Classes="dim" IsVisible="False" />
+                                    <WrapPanel Name="ChartCards" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- 歌曲列表页（搜索 / 榜单 / 收藏 / 队列） -->
+                            <StackPanel Name="TrackListView" Spacing="0" IsVisible="False">
+                                <Border CornerRadius="14" Padding="16" Margin="0,0,0,12"
+                                        Background="{DynamicResource QaGlassBrush}"
+                                        BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                                        <Border Width="104" Height="104" CornerRadius="12" ClipToBounds="True"
+                                                Background="{DynamicResource QaAccentDimBrush}">
+                                            <Grid>
+                                                <Image Name="TracksCoverImage" Stretch="UniformToFill" IsVisible="False" />
+                                                <Viewbox Name="TracksCoverIcon" Width="42" Height="42"
+                                                         HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M9 18 V6 L19 4 V16 M9 18 A2.4 2.4 0 1 1 4.2 18 A2.4 2.4 0 0 1 9 18 Z M19 16 A2.4 2.4 0 1 1 14.2 16 A2.4 2.4 0 0 1 19 16 Z"
+                                                              Fill="{DynamicResource QaAccentBrush}" />
+                                                    </Canvas>
+                                                </Viewbox>
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                                            <TextBlock Name="TracksTitle" Text="" FontSize="22" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource QaTextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Name="TracksSub" Text="" FontSize="12.5"
+                                                       Foreground="{DynamicResource QaMutedBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Name="TracksHint" Text="" FontSize="11.5"
+                                                       Foreground="{DynamicResource QaMutedBrush}"
+                                                       TextTrimming="CharacterEllipsis" IsVisible="False" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
+                                                    VerticalAlignment="Center">
+                                            <Button Name="PlayAllButton" Theme="{StaticResource QaPrimaryButton}"
+                                                    Height="38" Padding="16,0" FontSize="13">
+                                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                                    <Viewbox Width="14" Height="14">
+                                                        <Canvas Width="24" Height="24">
+                                                            <Path Data="M8 5.4 L19 12 L8 18.6 Z"
+                                                                  Fill="{DynamicResource QaOnAccentBrush}" />
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <TextBlock Text="播放全部" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource QaOnAccentBrush}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Name="QueueAllButton" Content="加入队列"
+                                                    Theme="{StaticResource QaButton}" Height="38" FontSize="13" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <TextBlock Name="TracksEmpty" IsVisible="False" TextAlignment="Center"
+                                           Margin="0,46,0,0" FontSize="13"
+                                           Foreground="{DynamicResource QaMutedBrush}" TextWrapping="Wrap" />
+                                <StackPanel Name="TrackRows" Spacing="2" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+
+            <!-- ======================= 底部播放条 ======================= -->
+            <Border Grid.Row="1" Height="86" Background="{DynamicResource QaGlassBrush}"
+                    BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="0,1,0,0">
+                <Grid ColumnDefinitions="1.05*,1.45*,0.95*" ColumnSpacing="12" Margin="16,0,18,0">
+                    <!-- 左：当前歌曲 -->
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11">
+                        <Border Name="PlayerCover" Width="54" Height="54" CornerRadius="10" ClipToBounds="True"
+                                VerticalAlignment="Center" Cursor="Hand"
+                                Background="{DynamicResource QaAccentDimBrush}"
+                                ToolTip.Tip="打开歌词 / 正在播放">
+                            <Grid>
+                                <Image Name="PlayerCoverImage" Stretch="UniformToFill" IsVisible="False" />
+                                <Viewbox Name="PlayerCoverIcon" Width="24" Height="24"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M9 18 V6 L19 4 V16 M9 18 A2.4 2.4 0 1 1 4.2 18 A2.4 2.4 0 0 1 9 18 Z M19 16 A2.4 2.4 0 1 1 14.2 16 A2.4 2.4 0 0 1 19 16 Z"
+                                              Fill="{DynamicResource QaAccentBrush}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                            <TextBlock Name="PlayerTitle" Text="还没有播放歌曲" FontSize="13.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource QaTextBrush}"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1" />
+                            <TextBlock Name="PlayerArtist" Text="从发现页挑一首开始吧" FontSize="11.5"
+                                       Foreground="{DynamicResource QaMutedBrush}"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Name="PlayerFavButton" Theme="{StaticResource QaIconButton}"
+                                Width="32" Height="32" VerticalAlignment="Center" ToolTip.Tip="收藏 / 取消收藏">
+                            <Viewbox Width="18" Height="18">
+                                <Canvas Width="24" Height="24">
+                                    <Path Name="PlayerFavIcon"
+                                          Data="M12 20.2 C6.2 15.8 3.8 12.6 3.8 9.6 A4.4 4.4 0 0 1 12 7.2 A4.4 4.4 0 0 1 20.2 9.6 C20.2 12.6 17.8 15.8 12 20.2 Z"
+                                          Stroke="{DynamicResource QaMutedBrush}" StrokeThickness="1.8"
+                                          StrokeLineCap="Round" StrokeJoin="Round" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                    </Grid>
+
+                    <!-- 中：控制 + 进度 -->
+                    <Grid Grid.Column="1" RowDefinitions="Auto,Auto" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10"
+                                    VerticalAlignment="Center">
+                            <Button Name="ModeButton" Theme="{StaticResource QaIconButton}" Width="32" Height="32"
+                                    ToolTip.Tip="播放模式">
+                                <Viewbox Width="17" Height="17">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Name="ModeIcon" Stroke="{DynamicResource QaTextDimBrush}"
+                                              StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                            <Button Name="PrevButton" Theme="{StaticResource QaIconButton}" Width="34" Height="34"
+                                    ToolTip.Tip="上一首">
+                                <Viewbox Width="18" Height="18">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M6 5 V19 M19 5.5 L9.5 12 L19 18.5 Z"
+                                              Stroke="{DynamicResource QaTextBrush}" StrokeThickness="1.9"
+                                              StrokeLineCap="Round" StrokeJoin="Round" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                            <Button Name="PlayButton" Theme="{StaticResource QaMusicPlay}" ToolTip.Tip="播放 / 暂停">
+                                <Grid Width="20" Height="20">
+                                    <Viewbox Name="PlayIcon" Width="16" Height="16" HorizontalAlignment="Center"
+                                             VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Data="M8.4 5.2 L19 12 L8.4 18.8 Z" Fill="{DynamicResource QaOnAccentBrush}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <Viewbox Name="PauseIcon" Width="16" Height="16" HorizontalAlignment="Center"
+                                             VerticalAlignment="Center" IsVisible="False">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Data="M8.6 5.6 V18.4 M15.4 5.6 V18.4"
+                                                  Stroke="{DynamicResource QaOnAccentBrush}" StrokeThickness="3"
+                                                  StrokeLineCap="Round" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Grid>
+                            </Button>
+                            <Button Name="NextButton" Theme="{StaticResource QaIconButton}" Width="34" Height="34"
+                                    ToolTip.Tip="下一首">
+                                <Viewbox Width="18" Height="18">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M18 5 V19 M5 5.5 L14.5 12 L5 18.5 Z"
+                                              Stroke="{DynamicResource QaTextBrush}" StrokeThickness="1.9"
+                                              StrokeLineCap="Round" StrokeJoin="Round" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                        </StackPanel>
+                        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,2,0,0">
+                            <TextBlock Name="ElapsedText" Text="0:00" Width="38" TextAlignment="Right"
+                                       VerticalAlignment="Center" FontSize="11"
+                                       Foreground="{DynamicResource QaMutedBrush}" />
+                            <Slider Grid.Column="1" Name="PositionSlider" Minimum="0" Maximum="1" Value="0"
+                                    Height="18" VerticalAlignment="Center" IsEnabled="False" />
+                            <TextBlock Grid.Column="2" Name="TotalText" Text="0:00" Width="38"
+                                       VerticalAlignment="Center" FontSize="11"
+                                       Foreground="{DynamicResource QaMutedBrush}" />
+                        </Grid>
+                    </Grid>
+
+                    <!-- 右：音质 / 歌词 / 音量 -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                VerticalAlignment="Center" Spacing="8">
+                        <Button Name="QualityButton" Theme="{StaticResource QaButton}" Height="28" Padding="10,0"
+                                FontSize="11.5" Content="较高" ToolTip.Tip="音质（点击切换）" />
+                        <Button Name="LyricsButton" Theme="{StaticResource QaIconButton}" Width="32" Height="32"
+                                ToolTip.Tip="歌词">
+                            <TextBlock Text="词" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource QaTextDimBrush}" />
+                        </Button>
+                        <Button Name="VolumeButton" Theme="{StaticResource QaIconButton}" Width="30" Height="30"
+                                ToolTip.Tip="静音 / 取消静音">
+                            <Viewbox Width="17" Height="17">
+                                <Canvas Width="24" Height="24">
+                                    <Path Name="VolumeIcon"
+                                          Data="M4 9.5 H8 L13 5.5 V18.5 L8 14.5 H4 Z M16.5 9 A4 4 0 0 1 16.5 15 M18.8 6.6 A7.4 7.4 0 0 1 18.8 17.4"
+                                          Stroke="{DynamicResource QaTextDimBrush}" StrokeThickness="1.7"
+                                          StrokeLineCap="Round" StrokeJoin="Round" />
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Slider Name="VolumeSlider" Minimum="0" Maximum="100" Value="70" Width="86"
+                                VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ======================= 歌词 / 正在播放浮层 ======================= -->
+            <Grid Name="LyricsOverlay" Grid.Row="0" ZIndex="10" IsVisible="False" ClipToBounds="True">
+                <Border Background="{DynamicResource QaChromeBrush}" Opacity="0.86" />
+                <Grid ColumnDefinitions="0.9*,1.1*" ColumnSpacing="30" Margin="40,22,34,18">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14" MaxWidth="360">
+                        <Border Width="252" Height="252" CornerRadius="18" ClipToBounds="True"
+                                HorizontalAlignment="Center"
+                                Background="{DynamicResource QaAccentDimBrush}"
+                                BoxShadow="0 18 46 0 #33000000">
+                            <Grid>
+                                <Image Name="LyricsCoverImage" Stretch="UniformToFill" IsVisible="False" />
+                                <Viewbox Name="LyricsCoverIcon" Width="84" Height="84"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M9 18 V6 L19 4 V16 M9 18 A2.4 2.4 0 1 1 4.2 18 A2.4 2.4 0 0 1 9 18 Z M19 16 A2.4 2.4 0 1 1 14.2 16 A2.4 2.4 0 0 1 19 16 Z"
+                                              Fill="{DynamicResource QaAccentBrush}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Grid>
+                        </Border>
+                        <StackPanel Spacing="4" HorizontalAlignment="Center">
+                            <TextBlock Name="LyricsTitle" Text="" FontSize="19" FontWeight="SemiBold"
+                                       TextAlignment="Center" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource QaTextBrush}" />
+                            <TextBlock Name="LyricsArtist" Text="" FontSize="12.5" TextAlignment="Center"
+                                       Foreground="{DynamicResource QaMutedBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Grid Grid.Column="1" RowDefinitions="Auto,*">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                            <TextBlock Text="歌词" Classes="h2" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Name="CloseLyricsButton" Theme="{StaticResource QaIconButton}"
+                                    Width="32" Height="32" ToolTip.Tip="收起">
+                                <Viewbox Width="18" Height="18">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M6 9 L12 15 L18 9" Stroke="{DynamicResource QaTextBrush}"
+                                              StrokeThickness="1.9" StrokeLineCap="Round" StrokeJoin="Round" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Name="LyricsScroll"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Hidden">
+                            <StackPanel Name="LyricsPanel" Spacing="4" Margin="0,6,4,80" />
+                        </ScrollViewer>
+                        <TextBlock Grid.Row="1" Name="LyricsEmpty" Text="暂无歌词" IsVisible="False"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13.5"
+                                   Foreground="{DynamicResource QaMutedBrush}" />
+                    </Grid>
+                </Grid>
+            </Grid>
+
+            <!-- ======================= 后端启动 / Java 缺失状态页 ======================= -->
+            <Grid Name="StatePanel" Grid.RowSpan="2" ZIndex="30" IsVisible="False"
+                  Background="{DynamicResource QaChromeBrush}">
+                <Border Classes="card" Width="486" Padding="30,28" HorizontalAlignment="Center"
+                        VerticalAlignment="Center" BoxShadow="0 18 50 0 #22000000">
+                    <StackPanel Spacing="13">
+                        <Border Width="58" Height="58" CornerRadius="17" HorizontalAlignment="Center"
+                                Background="{DynamicResource QaAccentDimBrush}">
+                            <Viewbox Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M9 18 V6 L19 4 V16 M9 18 A2.4 2.4 0 1 1 4.2 18 A2.4 2.4 0 0 1 9 18 Z M19 16 A2.4 2.4 0 1 1 14.2 16 A2.4 2.4 0 0 1 19 16 Z"
+                                          Fill="{DynamicResource QaAccentBrush}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Border>
+                        <TextBlock Name="StateTitle" Text="正在启动音乐服务…" FontSize="18" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource QaTextBrush}" />
+                        <TextBlock Name="StateSub" Text="首次启动需要几秒钟准备音乐组件。" FontSize="13"
+                                   HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                                   MaxWidth="410" Foreground="{DynamicResource QaMutedBrush}" />
+                        <ProgressBar Name="StateProgress" IsIndeterminate="True" Margin="26,3,26,0" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" Margin="0,4,0,0">
+                            <Button Name="StateInstallJavaButton" Theme="{StaticResource QaPrimaryButton}"
+                                    Height="38" Content="安装 Java 21" IsVisible="False" />
+                            <Button Name="StateRetryButton" Theme="{StaticResource QaButton}"
+                                    Height="38" Content="重试" IsVisible="False" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -113,7 +113,7 @@ public partial class PageDownloadCommunity : UserControl
 
         var box = this.FindControl<TextBox>("SearchBox")!;
         box.Text = "";
-        box.Watermark = $"搜索{KindName(kind)}";
+        box.PlaceholderText = $"搜索{KindName(kind)}";
         this.FindControl<TextBlock>("StatusText")!.Text = "输入关键词后回车或点「搜索」；留空则按下载量列热门。";
 
         BuildFilters();

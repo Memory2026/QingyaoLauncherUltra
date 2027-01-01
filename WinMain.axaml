@@ -81,7 +81,7 @@
 
         <!-- 拖入文件时的提示层：松开就把整合包装进来 -->
         <Border Name="DropHint" IsVisible="False" Margin="12" CornerRadius="14"
-                Background="#F7FFFFFF"
+                Background="{DynamicResource QaGlassBrush}"
                 BorderBrush="{DynamicResource QaAccentBrush}" BorderThickness="1.5"
                 IsHitTestVisible="False">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">

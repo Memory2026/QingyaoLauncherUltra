@@ -65,3 +65,7 @@ cache/
 /.minecraft/
 /qingyao-runtime/
 *.crc
+
+# ── Muonium 运行期数据（默认 viper 资源仍保留） ─────────────────────
+/Music/muonium/data/
+/Music/muonium/config/muonium/kugou_auth.json

@@ -254,6 +254,13 @@ public sealed class ModConfig
         set => SetValue(value, "appearance", "theme");
     }
 
+    /// <summary>主题色（PCL 的「主题色」）：ink 跟随主题黑白，blue / green / violet / orange 为彩色强调。</summary>
+    public string Accent
+    {
+        get => GetString("ink", "appearance", "accent");
+        set => SetValue(string.IsNullOrWhiteSpace(value) ? "ink" : value, "appearance", "accent");
+    }
+
     // ---- 窗口 ----
     public (double Width, double Height) WindowSize
     {

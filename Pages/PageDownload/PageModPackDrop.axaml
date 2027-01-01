@@ -38,8 +38,7 @@
             </Grid>
 
             <StackPanel Name="NameGroup" Spacing="5" Margin="0,2,0,0">
-                <TextBlock Classes="dim" Text="实例名" Margin="2,0,0,0" />
-                <TextBox Name="NameBox" Height="34" FontSize="13.5" />
+                <TextBox Name="NameBox" PlaceholderText="实例名" />
                 <TextBlock Name="NameHint" FontSize="11.5" TextWrapping="Wrap" IsVisible="False" />
             </StackPanel>
 

@@ -6,6 +6,7 @@ using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Styling;
 
@@ -24,6 +25,12 @@ public static class UiKit
         return new SolidColorBrush(Color.Parse(fallback));
     }
 
+    /// <summary>把控件属性绑到主题资源上：之后切主题 / 换主题色会立即跟着变，而不是停在创建时的颜色。</summary>
+    public static void BindBrush(AvaloniaObject target, AvaloniaProperty property, string key)
+    {
+        target.Bind(property, new DynamicResourceExtension(key));
+    }
+
     /// <summary>一整页的滚动容器（淡灰底，白卡浮在上面）。</summary>
     public static Control Page(params Control[] children)
     {
@@ -33,13 +40,15 @@ public static class UiKit
             Spacing = 12,
         };
         foreach (var child in children) stack.Children.Add(child);
-        return new ScrollViewer
+        var scroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Background = Res("QaChromeBrush", "#F7F7F7"),
             Content = stack,
         };
+        BindBrush(scroll, ScrollViewer.BackgroundProperty, "QaChromeBrush");
+        return scroll;
     }
 
     public static Border Card(string title, params Control[] children)
@@ -67,6 +76,20 @@ public static class UiKit
 
     public static Control Row(string label, Control value)
     {
+        // wave 风格输入框自带浮动标签：行里的文字标签并进输入框，提示文案（原来的 PlaceholderText）
+        // 挪到 ToolTip，输入框仍占满整行；旁边带按钮的 Grid 只把按钮垂直居中。
+        if (!string.IsNullOrWhiteSpace(label))
+        {
+            var boxes = new List<TextBox>();
+            CollectTextBoxes(value, boxes);
+            if (boxes.Count == 1)
+            {
+                ApplyWaveLabel(boxes[0], label);
+                CenterRowButtons(value);
+                return value;
+            }
+        }
+
         var grid = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("150,*"),
@@ -94,31 +117,85 @@ public static class UiKit
         return grid;
     }
 
+    private static void CollectTextBoxes(Control root, List<TextBox> found)
+    {
+        switch (root)
+        {
+            case TextBox box:
+                found.Add(box);
+                break;
+            case Panel panel:
+                foreach (var child in panel.Children) CollectTextBoxes(child, found);
+                break;
+            case Border { Child: Control borderChild }:
+                CollectTextBoxes(borderChild, found);
+                break;
+            case ContentControl { Content: Control content }:
+                CollectTextBoxes(content, found);
+                break;
+            case Decorator { Child: Control decoratorChild }:
+                CollectTextBoxes(decoratorChild, found);
+                break;
+        }
+    }
+
+    private static void ApplyWaveLabel(TextBox box, string label)
+    {
+        var hint = box.PlaceholderText;
+        if (!string.IsNullOrWhiteSpace(hint) && hint != label && ToolTip.GetTip(box) is null)
+            ToolTip.SetTip(box, hint);
+        box.PlaceholderText = label;
+    }
+
+    private static void CenterRowButtons(Control root)
+    {
+        switch (root)
+        {
+            case Button { Height: > 0 } button:
+                button.VerticalAlignment = VerticalAlignment.Center;
+                break;
+            case Panel panel:
+                foreach (var child in panel.Children) CenterRowButtons(child);
+                break;
+            case Border { Child: Control borderChild }:
+                CenterRowButtons(borderChild);
+                break;
+            case ContentControl { Content: Control content }:
+                CenterRowButtons(content);
+                break;
+            case Decorator { Child: Control decoratorChild }:
+                CenterRowButtons(decoratorChild);
+                break;
+        }
+    }
+
     public static Control Field(string label, string value, string placeholder, Action<string> changed)
     {
         var box = new TextBox
         {
             Text = value,
-            PlaceholderText = placeholder,
+            PlaceholderText = label,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        if (!string.IsNullOrWhiteSpace(placeholder)) ToolTip.SetTip(box, placeholder);
         box.TextChanged += (_, _) => changed(box.Text ?? "");
-        return Row(label, box);
+        return box;
     }
 
-    public static Control Multiline(string label, string value, string placeholder, Action<string> changed, double height = 74)
+    public static Control Multiline(string label, string value, string placeholder, Action<string> changed, double height = 92)
     {
         var box = new TextBox
         {
             Text = value,
-            PlaceholderText = placeholder,
+            PlaceholderText = label,
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
-            Height = height,
+            Height = Math.Max(height, 86),
             VerticalContentAlignment = VerticalAlignment.Top,
         };
+        if (!string.IsNullOrWhiteSpace(placeholder)) ToolTip.SetTip(box, placeholder);
         box.TextChanged += (_, _) => changed(box.Text ?? "");
-        return Row(label, box);
+        return box;
     }
 
     public static Control Pick(string label, IReadOnlyList<string> items, int index, Action<int> changed,
@@ -143,6 +220,23 @@ public static class UiKit
     {
         var host = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var buttons = new List<Button>();
+        var current = index;
+        var hooked = false;
+        void OnTheme(string _) =>
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => Highlight(buttons, current));
+        host.AttachedToVisualTree += (_, _) =>
+        {
+            if (hooked) return;
+            hooked = true;
+            ModTheme.ThemeChanged += OnTheme;
+        };
+        host.DetachedFromVisualTree += (_, _) =>
+        {
+            if (!hooked) return;
+            hooked = false;
+            ModTheme.ThemeChanged -= OnTheme;
+        };
+
         for (var i = 0; i < items.Count; i++)
         {
             var id = i;
@@ -156,6 +250,7 @@ public static class UiKit
             };
             btn.Click += (_, _) =>
             {
+                current = id;
                 changed(id);
                 Highlight(buttons, id);
             };
@@ -268,13 +363,15 @@ public static class UiKit
 
     public static Control Hint(string text)
     {
-        return new Border
+        var box = new Border
         {
             Background = Res("QaSurface2Brush", "#F5F5F5"),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(11, 8, 11, 8),
             Child = new TextBlock { Text = text, Classes = { "dim" }, TextWrapping = TextWrapping.Wrap },
         };
+        BindBrush(box, Avalonia.Controls.Border.BackgroundProperty, "QaSurface2Brush");
+        return box;
     }
 
     /// <summary>可折叠卡片：标题行 + 右侧箭头，点整行展开 / 收起（高度、透明度、箭头一起做缓动）。</summary>

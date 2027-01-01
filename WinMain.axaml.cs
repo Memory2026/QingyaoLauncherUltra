@@ -59,6 +59,8 @@ public partial class WinMain : Window
             if (state == WindowState.Normal)
                 _services.Config.WindowSize = (Bounds.Width, Bounds.Height);
             _services.Config.Save();
+            // 音乐服务（Java 子进程）跟着启动器一起收拾，并把播放设置写回配置
+            ModMuonium.Shared.Shutdown();
         };
 
         // 选中版本的隔离目录先备好（首次会从启动器文件夹播种一次 mods / config / 存档）
@@ -72,6 +74,7 @@ public partial class WinMain : Window
 
         AddNav(navBar, "home", ModLang.T("nav.home"), () => new PageLaunchHome());
         AddNav(navBar, "versions", ModLang.T("nav.versions"), () => new PageDownloadVersion());
+        AddNav(navBar, "music", ModLang.T("nav.music"), () => new PageMusic());
         AddNav(navBar, "settings", ModLang.T("nav.settings"), () => new PageSetup());
         AddNav(navBar, "tools", ModLang.T("nav.tools"), () => new PageTools());
 
@@ -84,6 +87,7 @@ public partial class WinMain : Window
                 {
                     "home" => "nav.home",
                     "versions" => "nav.versions",
+                    "music" => "nav.music",
                     "settings" => "nav.settings",
                     _ => "nav.tools",
                 };
@@ -112,8 +116,20 @@ public partial class WinMain : Window
         Navigate("home");
 
         // 浮出层里按 Esc 收起（键盘事件落在窗口上，不依赖子控件焦点）
+        // 首页按 Cmd/Ctrl+Enter 直接启动游戏（PCL 的快捷键习惯）
         KeyDown += (_, e) =>
         {
+            if (e.Key == Key.Enter &&
+                (e.KeyModifiers.HasFlag(KeyModifiers.Meta) || e.KeyModifiers.HasFlag(KeyModifiers.Control)))
+            {
+                if (this.FindControl<ContentControl>("PageHost")?.Content is PageLaunchHome home)
+                {
+                    _ = home.LaunchFromShortcutAsync();
+                    e.Handled = true;
+                }
+                return;
+            }
+
             if (e.Key != Key.Escape) return;
             if (this.FindControl<ContentControl>("ModalHost")?.Content is IBuiltinModal modal)
             {
@@ -137,7 +153,13 @@ public partial class WinMain : Window
                 else ModNotify.Warning($"游戏异常退出（退出码 {code}）", "详情见实例 logs/latest.log");
             });
         };
-        ModTheme.ThemeChanged += _ => Dispatcher.UIThread.Post(ApplyNavColors);
+        ModTheme.ThemeChanged += _ => Dispatcher.UIThread.Post(() =>
+        {
+            ApplyNavColors();
+            // 其它页缓存里还有按旧主题取过色的控件，丢掉下次进入时按新主题重建
+            foreach (var (key, item) in _nav)
+                if (key != _current) item.Page = null;
+        });
 
         SetupDropTarget();
         SetupDownloadUi();
@@ -496,11 +518,33 @@ public partial class WinMain : Window
 
             if (_nav.TryGetValue("home", out var home) && home.Page is PageLaunchHome homePage)
                 homePage.ReportLogin(account, page.ErrorMessage, account is null);
-            if (account is not null)
-            {
-                SetHeaderStatus("正版登录成功");
-                ModNotify.Success($"正版登录成功：{account.Name}", "账户已就绪");
-            }
+            if (account is not null) SetHeaderStatus("正版登录成功");
+        };
+
+        page.Start();
+    }
+
+    // ---------- 内置外置登录对话框（第三方 / authlib-injector，同样压在窗口里，不另开窗口） ----------
+    private PageLoginAuthlib? _externalLoginPage;
+
+    public void ShowExternalLogin()
+    {
+        if (_externalLoginPage is not null) return;
+
+        var page = new PageLoginAuthlib();
+        _externalLoginPage = page;
+        this.FindControl<ContentControl>("ModalHost")!.Content = page;
+        this.FindControl<Border>("ModalLayer")!.Background = new SolidColorBrush(Color.Parse("#59000000"));
+        this.FindControl<Border>("ModalLayer")!.IsVisible = true;
+
+        page.Completed += (_, account) =>
+        {
+            _externalLoginPage = null;
+            HideLoginLayer();
+
+            if (_nav.TryGetValue("home", out var home) && home.Page is PageLaunchHome homePage)
+                homePage.ReportExternalLogin(account, account is null);
+            if (account is not null) SetHeaderStatus("第三方登录成功");
         };
 
         page.Start();
@@ -587,7 +631,7 @@ public partial class WinMain : Window
     public void CloseBuiltinModal()
     {
         var host = this.FindControl<ContentControl>("ModalHost");
-        if (host is not null && host.Content is PageLoginMs) return; // 登录层自己管
+        if (host is not null && (host.Content is PageLoginMs || host.Content is PageLoginAuthlib)) return; // 登录层自己管
         if (host is not null) host.Content = null;
         var layer = this.FindControl<Border>("ModalLayer");
         if (layer is not null) layer.IsVisible = false;
@@ -730,6 +774,8 @@ public partial class WinMain : Window
             _ => ("#1668E3", ModGlyph.InfoCircle),
         };
         var accent = new SolidColorBrush(Color.Parse(color));
+        var cardText = ModTheme.BrushResource("QaTextBrush", "#1F2328");
+        var cardMuted = ModTheme.BrushResource("QaMutedBrush", "#7C848F");
 
         const double cardWidth = 322;
         var barFill = new Border
@@ -745,7 +791,7 @@ public partial class WinMain : Window
         {
             Text = item.Title,
             FontSize = 13,
-            Foreground = new SolidColorBrush(Color.Parse("#1F2328")),
+            Foreground = cardText,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
         });
@@ -754,7 +800,7 @@ public partial class WinMain : Window
             {
                 Text = item.Detail,
                 FontSize = 11,
-                Foreground = new SolidColorBrush(Color.Parse("#7C848F")),
+                Foreground = cardMuted,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
             });
@@ -768,8 +814,7 @@ public partial class WinMain : Window
             BorderThickness = new Thickness(0),
             Cursor = new Cursor(StandardCursorType.Hand),
             VerticalAlignment = VerticalAlignment.Center,
-            Content = ModGlyph.Icon(ModGlyph.Close, 11,
-                new SolidColorBrush(Color.Parse("#9AA0A8")), 2.4),
+            Content = ModGlyph.Icon(ModGlyph.Close, 11, cardMuted, 2.4),
         };
 
         var row = new Grid
@@ -795,8 +840,8 @@ public partial class WinMain : Window
         {
             Width = cardWidth,
             CornerRadius = new CornerRadius(10),
-            Background = Brushes.White,
-            BorderBrush = new SolidColorBrush(Color.Parse("#14000000")),
+            Background = ModTheme.BrushResource("QaSurfaceBrush", "#FFFFFF"),
+            BorderBrush = ModTheme.BrushResource("QaLineBrush", "#E6E6E6"),
             BorderThickness = new Thickness(1),
             BoxShadow = BoxShadows.Parse("0 10 26 0 #22000000"),
             ClipToBounds = true,

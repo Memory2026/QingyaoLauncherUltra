@@ -40,6 +40,9 @@ public sealed class PageSetupPersonal : UserControl, IRefreshablePage
     private readonly ModConfig _cfg = ModServices.Shared.Config;
     private readonly StackPanel _swatchHost = new() { Orientation = Orientation.Horizontal, Spacing = 10 };
     private readonly Dictionary<string, Border> _swatchBorders = new();
+    private readonly StackPanel _accentHost = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    private readonly Dictionary<string, Border> _accentBorders = new();
+    private readonly TextBlock _bgName = new() { Classes = { "body" }, TextWrapping = TextWrapping.Wrap };
 
     public PageSetupPersonal()
     {
@@ -60,6 +63,7 @@ public sealed class PageSetupPersonal : UserControl, IRefreshablePage
             if (index == 2) Apply("dark");
         }));
         themeStack.Children.Add(UiKit.Row(ModLang.T("personal.theme"), _swatchHost));
+        themeStack.Children.Add(UiKit.Row(ModLang.T("personal.accent"), _accentHost));
         themeCard.Child = themeStack;
 
         var basicCard = UiKit.Card(ModLang.T("personal.basic.title"),
@@ -98,6 +102,24 @@ public sealed class PageSetupPersonal : UserControl, IRefreshablePage
             UiKit.Note(ModLang.T("personal.font.note")));
 
         var backgroundCard = UiKit.Card(ModLang.T("personal.bg.title"),
+            UiKit.Row(ModLang.T("personal.bg.image"), new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    _bgName,
+                    UiKit.Buttons(
+                        UiKit.Button(ModLang.T("personal.bg.pick"), PickBackground),
+                        UiKit.Button(ModLang.T("personal.bg.clear"), ClearBackground)),
+                },
+            }),
+            UiKit.Slider(ModLang.T("personal.bg.opacity"), 0, 100, _cfg.Number(40, "appearance", "background_opacity"),
+                v => $"{v:0}%",
+                v => { _cfg.SetNumber((int)v, "appearance", "background_opacity"); _cfg.Save(); }),
+            UiKit.Slider(ModLang.T("personal.bg.blur"), 0, 24, _cfg.Number(0, "appearance", "background_blur"),
+                v => $"{v:0} px",
+                v => { _cfg.SetNumber((int)v, "appearance", "background_blur"); _cfg.Save(); }),
+            UiKit.Note(ModLang.T("personal.bg.imageNote")),
             UiKit.Toggle(ModLang.T("personal.bg.videoHw"), _cfg.Flag(true, "appearance", "video_hwaccel"),
                 v => { _cfg.SetFlag(v, "appearance", "video_hwaccel"); _cfg.Save(); }),
             UiKit.Toggle(ModLang.T("personal.bg.overlay"), _cfg.Flag(false, "appearance", "color_overlay"),
@@ -231,11 +253,97 @@ public sealed class PageSetupPersonal : UserControl, IRefreshablePage
         var current = ModTheme.Current;
         foreach (var (key, card) in _swatchBorders)
             card.BorderBrush = key == current ? UiKit.Res("QaAccentBrush", "#2B2F33") : Brushes.Transparent;
+
+        HighlightAccents();
+    }
+
+    private void PickBackground()
+    {
+        _ = PickBackgroundAsync();
+    }
+
+    private async System.Threading.Tasks.Task PickBackgroundAsync()
+    {
+        var path = await PageSetupActions.PickFile(this, ModLang.T("personal.bg.pickTitle"));
+        if (string.IsNullOrWhiteSpace(path)) return;
+        var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+        if (ext is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".webp"))
+        {
+            ModNotify.Warning(ModLang.T("personal.bg.badType"), path);
+            return;
+        }
+        _cfg.SetText(path, "appearance", "background_image");
+        _cfg.Save();
+        UpdateBackgroundName();
+        ModNotify.Success(ModLang.T("personal.bg.saved"), ModLang.T("personal.bg.savedBody"));
+    }
+
+    private void ClearBackground()
+    {
+        _cfg.SetText("", "appearance", "background_image");
+        _cfg.Save();
+        UpdateBackgroundName();
+        ModNotify.Info(ModLang.T("personal.bg.cleared"), "");
+    }
+
+    private void UpdateBackgroundName()
+    {
+        var path = _cfg.Text("", "appearance", "background_image").Trim();
+        if (path.Length == 0 || !System.IO.File.Exists(path))
+        {
+            _bgName.Text = ModLang.T("personal.bg.none");
+            return;
+        }
+        _bgName.Text = ModLang.F("personal.bg.current", System.IO.Path.GetFileName(path));
+        ToolTip.SetTip(_bgName, path);
+    }
+
+    private void HighlightAccents()
+    {
+        _accentHost.Children.Clear();
+        _accentBorders.Clear();
+        foreach (var key in ModTheme.AccentKeys)
+        {
+            var color = ModTheme.AccentSwatch(key);
+            var ring = new Border
+            {
+                Width = 34,
+                Height = 34,
+                CornerRadius = new CornerRadius(17),
+                BorderThickness = new Thickness(2),
+                BorderBrush = Brushes.Transparent,
+                Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
+                Child = new Border
+                {
+                    Width = 24,
+                    Height = 24,
+                    CornerRadius = new CornerRadius(12),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Background = new SolidColorBrush(color),
+                },
+            };
+            ToolTip.SetTip(ring, ModLang.T("personal.accent." + key));
+            ring.PointerPressed += (_, e) =>
+            {
+                if (!e.GetCurrentPoint(ring).Properties.IsLeftButtonPressed) return;
+                _cfg.Accent = key;
+                ModTheme.Apply(_cfg.Theme, key);
+                _cfg.Save();
+                HighlightAccents();
+            };
+            _accentBorders[key] = ring;
+            _accentHost.Children.Add(ring);
+        }
+
+        var current = ModTheme.CurrentAccent;
+        foreach (var (key, ring) in _accentBorders)
+            ring.BorderBrush = key == current ? UiKit.Res("QaTextBrush", "#1B1B1B") : Brushes.Transparent;
     }
 
     private void Apply(string key)
     {
-        ModTheme.Apply(key);
+        ModTheme.Apply(key, _cfg.Accent);
         _cfg.Theme = key;
         _cfg.Save();
         Highlight();
@@ -274,5 +382,9 @@ public sealed class PageSetupPersonal : UserControl, IRefreshablePage
         };
     }
 
-    public void OnShown() => Highlight();
+    public void OnShown()
+    {
+        Highlight();
+        UpdateBackgroundName();
+    }
 }

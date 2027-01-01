@@ -65,29 +65,18 @@
                 <!-- 右：搜索 / 排序 / 实例分组 -->
                 <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="16,14,16,14">
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-                        <Border Background="{DynamicResource QaSurfaceBrush}" CornerRadius="8"
-                                BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1"
-                                Height="34" Padding="10,0">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                <Path Data="M7 2.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zM10.4 10.4L14 14"
-                                      Stroke="{DynamicResource QaMutedBrush}" StrokeThickness="1.5" Width="14" Height="14"
-                                      Stretch="Uniform" VerticalAlignment="Center" />
-                                <TextBox Name="SearchBox" Grid.Column="1" Background="Transparent"
-                                         BorderThickness="0" VerticalAlignment="Center" FontSize="13"
-                                         Watermark="搜索游戏实例" />
-                            </Grid>
-                        </Border>
+                        <TextBox Name="SearchBox" PlaceholderText="搜索游戏实例" VerticalAlignment="Center" />
                         <ComboBox Name="SortBox" Grid.Column="1" Width="112" Height="34" FontSize="12.5"
-                                  CornerRadius="8" VerticalContentAlignment="Center" />
+                                  CornerRadius="8" VerticalContentAlignment="Center" VerticalAlignment="Center" />
                         <Button Grid.Column="2" Name="RefreshButton" Theme="{StaticResource QaIconButton}"
-                                Width="34" Height="34" CornerRadius="8"
+                                Width="34" Height="34" CornerRadius="8" VerticalAlignment="Center"
                                 ToolTip.Tip="刷新">
                             <Path Data="M13 8a5 5 0 1 1-1.6-3.7M13 2.6v3.2h-3.2" Stroke="{DynamicResource QaTextDimBrush}"
                                   StrokeThickness="1.5" StrokeLineCap="Round"
                                   Width="15" Height="15" Stretch="Uniform" />
                         </Button>
                         <Button Grid.Column="3" Name="OpenDirButton" Theme="{StaticResource QaIconButton}"
-                                Width="34" Height="34" CornerRadius="8"
+                                Width="34" Height="34" CornerRadius="8" VerticalAlignment="Center"
                                 ToolTip.Tip="打开文件夹">
                             <Path Data="M2 4.6h4.6l1.4 1.6H14v7.2H2z" Stroke="{DynamicResource QaTextDimBrush}"
                                   StrokeThickness="1.4" Width="15" Height="15" Stretch="Uniform" />

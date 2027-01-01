@@ -127,6 +127,22 @@ public static class ModSkin
         }
     }
 
+    /// <summary>按 Yggdrasil 角色（认证服务器 API Root + 角色 UUID）取皮肤头部头像；取不到返回 null。</summary>
+    public static async Task<Bitmap?> ResolveYggdrasilHeadAsync(
+        HttpClient http, string apiRoot, string uuid, CancellationToken ct = default)
+    {
+        try
+        {
+            var skinUrl = await YggdrasilSkinAsync(http, apiRoot, uuid, ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(skinUrl)) return null;
+            return await LoadHeadAsync(http, skinUrl, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// 皮肤站的 csl 接口（Blessing Skin / LittleSkin 通用）：{站点}/csl/{名字}.json 返回各模型皮肤 hash，
     /// 皮肤图在 {站点}/textures/{hash}。

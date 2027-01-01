@@ -14,17 +14,9 @@
                 <TextBlock Text="选择保存位置" FontSize="14.5" FontWeight="SemiBold"
                            Foreground="{DynamicResource QaTextBrush}" Margin="0,0,0,4" />
 
-                <Grid ColumnDefinitions="70,*">
-                    <TextBlock Text="保存为：" FontSize="12.5" VerticalAlignment="Center"
-                               Foreground="{DynamicResource QaTextDimBrush}" />
-                    <TextBox Name="NameBox" Grid.Column="1" Height="32" />
-                </Grid>
+                <TextBox Name="NameBox" PlaceholderText="保存为：" />
 
-                <Grid ColumnDefinitions="70,*">
-                    <TextBlock Text="标签：" FontSize="12.5" VerticalAlignment="Center"
-                               Foreground="{DynamicResource QaTextDimBrush}" />
-                    <TextBox Name="TagBox" Grid.Column="1" Height="32" />
-                </Grid>
+                <TextBox Name="TagBox" PlaceholderText="标签：" />
 
                 <Grid ColumnDefinitions="70,*,Auto">
                     <TextBlock Text="位置：" FontSize="12.5" VerticalAlignment="Center"
@@ -49,7 +41,7 @@
                     </Button>
                 </Grid>
 
-                <TextBlock Name="DirPathText" Margin="70,0,0,0" Classes="dim" FontSize="11"
+                <TextBlock Name="DirPathText" Margin="2,0,0,0" Classes="dim" FontSize="11"
                            TextTrimming="CharacterEllipsis" />
 
                 <Rectangle Height="1" Fill="{DynamicResource QaLineBrush}" Margin="0,2" />

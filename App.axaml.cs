@@ -14,7 +14,7 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        ModTheme.Apply(ModConfig.Shared.Theme);
+        ModTheme.Apply(ModConfig.Shared.Theme, ModConfig.Shared.Accent);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

@@ -29,6 +29,10 @@
     <Content Include="Languages\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <!-- 内置 Muonium 音乐组件（Java classes / 依赖 jar / 网页资源 / 首次数据），随输出和 .app 一起发布 -->
+    <Content Include="Music\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <!-- 构建后在输出目录里组装可双击的 .app，避免用户去点裸二进制（后者会被「终端」打开） -->

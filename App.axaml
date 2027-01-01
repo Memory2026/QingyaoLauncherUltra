@@ -23,6 +23,11 @@
             <SolidColorBrush x:Key="QaOkBrush" Color="#2F7D4F" />
             <SolidColorBrush x:Key="QaErrorBrush" Color="#A33A2E" />
 
+            <!-- 首页自定义背景图上的磨砂表面（半透明），运行时由 ModTheme 按主题一起重算 -->
+            <SolidColorBrush x:Key="QaGlassBrush" Color="#DBFFFFFF" />
+            <SolidColorBrush x:Key="QaGlass2Brush" Color="#CCF5F5F5" />
+            <SolidColorBrush x:Key="QaGlassInsetBrush" Color="#C2F5F5F5" />
+
             <!-- 强调色統一成中性深灰：滑块、勾选、选中态不再出现系统蓝 -->
             <Color x:Key="SystemAccentColor">#2B2F33</Color>
             <Color x:Key="SystemAccentColorLight1">#3A3F44</Color>
@@ -90,17 +95,98 @@
                 </Style>
             </ControlTheme>
 
-            <!-- 启动按钮：浅底细描边、圆角大块，主标 + 当前实例两行居中 -->
+            <!-- 启动按钮：主题色实心大块 + 圆角，白色主标 + 当前实例小字（PCL 的启动按钮观感） -->
             <ControlTheme x:Key="QaLaunchButton" TargetType="Button" BasedOn="{StaticResource QaButton}">
-                <Setter Property="Background" Value="{DynamicResource QaSurface2Brush}" />
-                <Setter Property="BorderBrush" Value="#BFC6D0" />
-                <Setter Property="BorderThickness" Value="1.2" />
-                <Setter Property="CornerRadius" Value="10" />
-                <Setter Property="Height" Value="68" />
+                <Setter Property="Background" Value="{DynamicResource QaAccentBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Height" Value="74" />
                 <Setter Property="Padding" Value="16,0" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="Foreground" Value="{DynamicResource QaOnAccentBrush}" />
+                <Style Selector="^:pointerover /template/ Border#Root">
+                    <Setter Property="Background" Value="{DynamicResource QaAccentHoverBrush}" />
+                </Style>
+                <Style Selector="^:pressed /template/ Border#Root">
+                    <Setter Property="Background" Value="{DynamicResource QaAccentHoverBrush}" />
+                    <Setter Property="Opacity" Value="0.9" />
+                </Style>
+            </ControlTheme>
+
+            <!-- 首页左侧主卡：主题色描边的大启动按钮（蓝框 + 蓝色主标 + 灰色实例名） -->
+            <ControlTheme x:Key="QaOutlineAccentButton" TargetType="Button" BasedOn="{StaticResource QaButton}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="{DynamicResource QaAccentBrush}" />
+                <Setter Property="BorderThickness" Value="2" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Height" Value="71" />
+                <Setter Property="Padding" Value="14,0" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{DynamicResource QaAccentBrush}" />
                 <Style Selector="^:pointerover /template/ Border#Root">
                     <Setter Property="Background" Value="{DynamicResource QaHoverBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource QaAccentHoverBrush}" />
+                </Style>
+                <Style Selector="^:pressed /template/ Border#Root">
+                    <Setter Property="Opacity" Value="0.85" />
+                </Style>
+            </ControlTheme>
+
+            <!-- 首页左侧次级描边按钮（实例选择 / 实例设置） -->
+            <ControlTheme x:Key="QaOutlineButton" TargetType="Button" BasedOn="{StaticResource QaButton}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="{DynamicResource QaLineStrongBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Height" Value="46" />
+                <Setter Property="Padding" Value="12,0" />
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="FontWeight" Value="Medium" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{DynamicResource QaTextBrush}" />
+                <Style Selector="^:pointerover /template/ Border#Root">
+                    <Setter Property="Background" Value="{DynamicResource QaHoverBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource QaAccentBrush}" />
+                </Style>
+                <Style Selector="^:pressed /template/ Border#Root">
+                    <Setter Property="Opacity" Value="0.85" />
+                </Style>
+            </ControlTheme>
+
+            <!-- 首页快捷入口：小方块按钮，图标 + 文字靠左，悬停时边框描出主题色 -->
+            <ControlTheme x:Key="QaTileButton" TargetType="Button" BasedOn="{StaticResource QaButton}">
+                <Setter Property="Background" Value="{DynamicResource QaGlass2Brush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource QaLineBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Height" Value="48" />
+                <Setter Property="Padding" Value="10,0" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Style Selector="^:pointerover /template/ Border#Root">
+                    <Setter Property="Background" Value="{DynamicResource QaHoverBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource QaAccentBrush}" />
+                </Style>
+            </ControlTheme>
+
+            <!-- 停止游戏：红色描边轻底，跟主启动按钮做出区分 -->
+            <ControlTheme x:Key="QaDangerButton" TargetType="Button" BasedOn="{StaticResource QaButton}">
+                <Setter Property="Background" Value="#14EF4444" />
+                <Setter Property="BorderBrush" Value="#66EF4444" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Foreground" Value="#DC2626" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Height" Value="48" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Style Selector="^:pointerover /template/ Border#Root">
+                    <Setter Property="Background" Value="#24EF4444" />
                 </Style>
             </ControlTheme>
 

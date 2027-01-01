@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Animation;
@@ -65,6 +68,7 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
     private TextBox? _jvmBox;
     private TextBox? _serverBox;
     private TextBlock? _statusText;
+    private TextBlock? _overviewStatus;
 
     private sealed record NavItem(string Key, string Label, string Group, string Icon);
 
@@ -90,10 +94,11 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
         _config = ModServices.Shared.Config;
     }
 
-    public PageInstanceSetup(string versionId, ModConfig config) : this()
+    public PageInstanceSetup(string versionId, ModConfig config, string initialPage = "overview") : this()
     {
         _versionId = versionId;
         _config = config;
+        if (NavItems.Any(n => n.Key == initialPage)) _page = initialPage;
         var hint = this.FindControl<TextBlock>("HeaderHint");
         if (hint is not null) hint.Text = "";
         Focusable = true;
@@ -339,6 +344,22 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
         _maxValue = _minValue = null;
         _titleBox = _javaBox = _jvmBox = _serverBox = null;
         _statusText = null;
+        _overviewStatus = null;
+        var overview = _page == "overview";
+        var body = this.FindControl<Grid>("SetupBody");
+        var nav = this.FindControl<Border>("NavPanel");
+        var titleBar = this.FindControl<Border>("TitleBar");
+        var contentScroll = this.FindControl<ScrollViewer>("ContentScroll");
+        if (body is not null)
+            body.ColumnDefinitions = new ColumnDefinitions("208,*");
+        if (nav is not null) nav.IsVisible = true;
+        if (titleBar is not null) titleBar.IsVisible = true;
+        if (contentScroll is not null)
+        {
+            Grid.SetColumn(contentScroll, 1);
+            contentScroll.Background = Brushes.Transparent;
+        }
+        host.Margin = new Thickness(18, 16, 18, 20);
         this.FindControl<TextBlock>("TitleText")!.Text = $"实例设置 - {InstanceTitle()}";
 
         try
@@ -447,6 +468,16 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
 
     private static Control EditableRow(string label, Control input)
     {
+        // wave 风格输入框自带浮动标签：把行标签并进输入框，原占位提示挪到 ToolTip。
+        var boxes = new List<TextBox>();
+        CollectTextBoxes(input, boxes);
+        if (boxes.Count == 1)
+        {
+            ApplyWaveLabel(boxes[0], label);
+            CenterRowButtons(input);
+            return input;
+        }
+
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*") };
         grid.Children.Add(Label(label));
         Grid.SetColumn(input, 1);
@@ -454,17 +485,61 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
         return grid;
     }
 
+    private static void CollectTextBoxes(Control root, List<TextBox> found)
+    {
+        switch (root)
+        {
+            case TextBox box:
+                found.Add(box);
+                break;
+            case Panel panel:
+                foreach (var child in panel.Children) CollectTextBoxes(child, found);
+                break;
+            case Border { Child: Control borderChild }:
+                CollectTextBoxes(borderChild, found);
+                break;
+            case ContentControl { Content: Control content }:
+                CollectTextBoxes(content, found);
+                break;
+            case Decorator { Child: Control decoratorChild }:
+                CollectTextBoxes(decoratorChild, found);
+                break;
+        }
+    }
+
+    private static void ApplyWaveLabel(TextBox box, string label)
+    {
+        var hint = box.PlaceholderText;
+        if (!string.IsNullOrWhiteSpace(hint) && hint != label && ToolTip.GetTip(box) is null)
+            ToolTip.SetTip(box, hint);
+        box.PlaceholderText = label;
+    }
+
+    private static void CenterRowButtons(Control root)
+    {
+        switch (root)
+        {
+            case Button { Height: > 0 } button:
+                button.VerticalAlignment = VerticalAlignment.Center;
+                break;
+            case Panel panel:
+                foreach (var child in panel.Children) CenterRowButtons(child);
+                break;
+            case Border { Child: Control borderChild }:
+                CenterRowButtons(borderChild);
+                break;
+            case ContentControl { Content: Control content }:
+                CenterRowButtons(content);
+                break;
+            case Decorator { Child: Control decoratorChild }:
+                CenterRowButtons(decoratorChild);
+                break;
+        }
+    }
+
     private static TextBox PlainBox(string watermark) => new()
     {
-        Watermark = watermark,
-        FontSize = 12.5,
-        CornerRadius = new CornerRadius(6),
-        Background = Brushes.White,
-        BorderBrush = new SolidColorBrush(LineSoft),
-        BorderThickness = new Thickness(1),
-        Padding = new Thickness(8, 5, 8, 5),
-        MinHeight = 32,
-        VerticalContentAlignment = VerticalAlignment.Center,
+        PlaceholderText = watermark,
     };
 
     private static WrapPanel ButtonRow(params Control[] children)
@@ -548,128 +623,688 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
     private void BuildOverview(StackPanel host)
     {
         var versionsDir = System.IO.Path.Combine(GameDir(), "versions", _versionId);
-        var json = System.IO.Path.Combine(versionsDir, _versionId + ".json");
+        var jsonPath = System.IO.Path.Combine(versionsDir, _versionId + ".json");
+        JsonObject? meta = null;
         var type = "";
         try
         {
-            if (File.Exists(json))
-                type = JsonNode.Parse(File.ReadAllText(json))?["type"]?.ToString() ?? "";
+            if (File.Exists(jsonPath))
+            {
+                meta = JsonNode.Parse(File.ReadAllText(jsonPath)) as JsonObject;
+                type = meta?["type"]?.ToString() ?? "";
+            }
         }
         catch
         {
-            // ignore
+            // 版本 json 坏了也照常展示概览
         }
 
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        var titleStack = new StackPanel { Spacing = 3 };
-        titleStack.Children.Add(Label(InstanceTitle(), 17, TextDark));
-        var sub = $"{_versionId}";
-        if (type.Length > 0) sub += $" · {TypeLabel(type)}";
-        titleStack.Children.Add(Label(sub, 12));
-        head.Children.Add(titleStack);
+        var mcVersion = ModInstance.MinecraftVersion(_config, _versionId);
+        if (string.IsNullOrWhiteSpace(mcVersion)) mcVersion = _versionId;
+        var loaderKind = ModInstance.LoaderKind(_config, _versionId);
+        var loaderName = LoaderDisplayName(loaderKind);
+        var loaderVersion = LoaderVersion(meta, loaderKind, mcVersion, _versionId);
+        var loaderLine = loaderKind == "none"
+            ? ""
+            : (string.IsNullOrWhiteSpace(loaderVersion) ? loaderName : $"{loaderName} {loaderVersion}");
+        var typeLabel = type.Length > 0 ? TypeLabel(type) : "未知";
 
-        // 头部图标跟实例列表、下载页同一套映射：有加载器显示加载器标志
-        var loaderKind = "none";
-        try
-        {
-            if (File.Exists(json))
-                loaderKind = ModVersion.DetectLoader(File.ReadAllText(json), _versionId);
-        }
-        catch
-        {
-            // ignore
-        }
+        var textBrush = ModTheme.BrushResource("QaTextBrush", "#1B1B1B");
+        var dimBrush = ModTheme.BrushResource("QaTextDimBrush", "#3D3D3D");
+        var mutedBrush = ModTheme.BrushResource("QaMutedBrush", "#6B7280");
+        var tagBg = new SolidColorBrush(Color.Parse(ModTheme.IsDark ? "#2B3744" : "#E4EBF4"));
+        var tagFg = new SolidColorBrush(Color.Parse(ModTheme.IsDark ? "#C5D2E0" : "#5E6B7B"));
 
-        var icon = ModIcons.Make(ModIcons.InstanceHeroFor(loaderKind, type), 34, true);
-        Grid.SetColumn(icon, 1);
-        head.Children.Add(icon);
-
-        var headline = new Border
+        // ── 顶部：实例名 + 标签 + 一行概述 ──
+        var header = new StackPanel { Spacing = 4, Margin = new Thickness(0) };
+        header.Children.Add(new TextBlock
         {
-            Background = Brushes.White,
-            CornerRadius = new CornerRadius(10),
-            BorderBrush = new SolidColorBrush(LineSoft),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(14, 12, 14, 12),
-            Child = head,
+            Text = InstanceTitle(),
+            FontSize = 17,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = textBrush,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        var tagRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        tagRow.Children.Add(OverviewTag(mcVersion, tagBg, tagFg));
+        if (!string.IsNullOrWhiteSpace(loaderLine)) tagRow.Children.Add(OverviewTag(loaderLine, tagBg, tagFg));
+        header.Children.Add(tagRow);
+        header.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(loaderLine)
+                ? $"{typeLabel} {mcVersion}"
+                : $"{typeLabel} {mcVersion}, {loaderLine}",
+            FontSize = 12,
+            Foreground = mutedBrush,
+        });
+        host.Children.Add(OverviewSurface(header));
+
+        // ── 实例信息 ──
+        var infoGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,*,*"),
+            ColumnSpacing = 16,
         };
-        host.Children.Add(headline);
+        var launchCount = ModLaunchSettings.LaunchCount(_config, _versionId);
+        infoGrid.Children.Add(OverviewInfoTile("启动次数", $"已启动 {launchCount} 次",
+            ModIcons.Make("block_gold", 34, true), 0, glow: true));
+        infoGrid.Children.Add(OverviewInfoTile("Minecraft", mcVersion,
+            ModIcons.Make(ModIcons.BlockHeroFor(type), 34, true), 1));
+        infoGrid.Children.Add(OverviewInfoTile(
+            loaderKind == "none" ? "加载器" : loaderName,
+            loaderKind == "none" ? "原版" : (string.IsNullOrWhiteSpace(loaderVersion) ? "—" : loaderVersion),
+            TagGlyph(), 2));
+        host.Children.Add(OverviewCard("实例信息", infoGrid));
 
-        // 实例信息
-        var info = new List<Control>
+        // ── 个性化 ──
+        var iconOptions = new (string Label, string Value)[]
         {
-            KeyValueRow("启动次数", $"已启动 {ModLaunchSettings.LaunchCount(_config, _versionId)} 次"),
-            KeyValueRow("Minecraft", _versionId),
-            KeyValueRow("版本类型", type.Length > 0 ? TypeLabel(type) : "未知"),
-            KeyValueRow("加载器", LoaderSummary()),
-            KeyValueRow("实例目录", versionsDir),
+            ("自动", "auto"),
+            ("草方块", "block_grass_hero"),
+            ("金块", "block_gold"),
+            ("圆石", "block_cobble"),
+            ("命令方块", "block_command"),
+            ("Fabric", "loader_fabric"),
+            ("Forge", "loader_forge"),
+            ("NeoForge", "loader_neo"),
+            ("OptiFine", "loader_optifine"),
         };
-        host.Children.Add(Card("实例信息", info));
+        var categoryOptions = new (string Label, string Value)[]
+        {
+            ("自动", "auto"),
+            ("正式版", "release"),
+            ("测试版", "snapshot"),
+            ("旧版本", "old"),
+            ("收藏", "favorite"),
+        };
+        var storedIcon = ReadProfile("icon");
+        var iconIndex = Array.FindIndex(iconOptions, o => o.Value == storedIcon);
+        if (iconIndex < 0) iconIndex = 0;
+        var storedCategory = ReadProfile("category");
+        var categoryIndex = Array.FindIndex(categoryOptions, o => o.Value == storedCategory);
+        if (categoryIndex < 0) categoryIndex = 0;
 
-        // 个性化
+        var iconCombo = MakeCombo(iconOptions.Select(o => o.Label).ToList(), iconIndex);
+        iconCombo.SelectionChanged += (_, _) =>
+        {
+            if (iconCombo.SelectedIndex >= 0) WriteProfile("icon", iconOptions[iconCombo.SelectedIndex].Value);
+        };
+        var categoryCombo = MakeCombo(categoryOptions.Select(o => o.Label).ToList(), categoryIndex);
+        categoryCombo.SelectionChanged += (_, _) =>
+        {
+            if (categoryCombo.SelectedIndex >= 0) WriteProfile("category", categoryOptions[categoryCombo.SelectedIndex].Value);
+        };
+
         var desc = ReadProfile("description");
         var favorite = ReadProfile("favorite") == "true";
         var editHost = new StackPanel { Spacing = 8, IsVisible = false, Margin = new Thickness(0, 4, 0, 0) };
-        var editLabel = Label("修改实例名", 12);
-        var editBox = PlainBox("输入新的实例名");
+        var editBox = PlainBox("新的实例名");
+        ToolTip.SetTip(editBox, "输入新的实例名");
         editBox.Text = InstanceTitle();
 
         var descHost = new StackPanel { Spacing = 8, IsVisible = false, Margin = new Thickness(0, 4, 0, 0) };
-        var descBox = PlainBox("输入实例描述");
+        var descBox = PlainBox("实例描述");
+        ToolTip.SetTip(descBox, "输入实例描述");
         descBox.Text = desc;
 
-        var personal = new List<Control>
-        {
-            KeyValueRow("显示名称", InstanceTitle()),
-            KeyValueRow("实例描述", string.IsNullOrWhiteSpace(desc) ? "（未设置）" : desc),
-            ButtonRow(
-                FlatButton("修改实例名", () =>
-                {
-                    editHost.IsVisible = !editHost.IsVisible;
-                    descHost.IsVisible = false;
-                    if (editHost.IsVisible) editBox.Text = InstanceTitle();
-                }),
-                FlatButton("修改实例描述", () =>
-                {
-                    descHost.IsVisible = !descHost.IsVisible;
-                    editHost.IsVisible = false;
-                    if (descHost.IsVisible) descBox.Text = ReadProfile("description");
-                }),
-                FlatButton(favorite ? "取消收藏" : "加入收藏", ToggleFavorite)),
-            editHost,
-            descHost,
-        };
-
-        editHost.Children.Add(Label("新的实例名", 12));
         editHost.Children.Add(editBox);
-        editHost.Children.Add(ButtonRow(
-            FlatButton("保存名称", () =>
+        editHost.Children.Add(WrapButtons(
+            PclButton("保存名称", () =>
             {
                 WriteProfile("display_name", editBox.Text?.Trim() ?? "");
                 Reload();
-            }, true),
-            FlatButton("取消", () => editHost.IsVisible = false)));
+            }, PclButtonKind.Primary),
+            PclButton("取消", () => editHost.IsVisible = false)));
 
-        descHost.Children.Add(Label("实例描述", 12));
         descHost.Children.Add(descBox);
-        descHost.Children.Add(ButtonRow(
-            FlatButton("保存描述", () =>
+        descHost.Children.Add(WrapButtons(
+            PclButton("保存描述", () =>
             {
                 WriteProfile("description", descBox.Text?.Trim() ?? "");
                 Reload();
-            }, true),
-            FlatButton("取消", () => descHost.IsVisible = false)));
+            }, PclButtonKind.Primary),
+            PclButton("取消", () => descHost.IsVisible = false)));
 
-        host.Children.Add(Card("个性化", personal));
+        var personalButtons = WrapButtons(
+            PclButton("修改实例名", () =>
+            {
+                editHost.IsVisible = !editHost.IsVisible;
+                descHost.IsVisible = false;
+                if (editHost.IsVisible) editBox.Text = InstanceTitle();
+            }),
+            PclButton("修改实例描述", () =>
+            {
+                descHost.IsVisible = !descHost.IsVisible;
+                editHost.IsVisible = false;
+                if (descHost.IsVisible) descBox.Text = ReadProfile("description");
+            }),
+            PclButton(favorite ? "取消收藏" : "加入收藏夹", ToggleFavorite));
+        host.Children.Add(OverviewCard("个性化",
+            SettingRow("图标", iconCombo),
+            SettingRow("分类", categoryCombo),
+            personalButtons,
+            editHost,
+            descHost));
 
-        // 快捷方式
-        host.Children.Add(Card("快捷方式", new Control[]
+        // ── 快捷方式 ──
+        host.Children.Add(OverviewCard("快捷方式", WrapButtons(
+            PclButton("实例文件夹", () => OpenFolder(versionsDir)),
+            PclButton("存档文件夹", () => OpenFolder(System.IO.Path.Combine(InstanceDir(), "saves"))),
+            PclButton("模组文件夹", () => OpenFolder(System.IO.Path.Combine(InstanceDir(), "mods"))))));
+
+        // ── 高级管理 ──
+        var status = new TextBlock
         {
-            ButtonRow(
-                FlatButton("实例文件夹", () => OpenFolder(versionsDir)),
-                FlatButton("存档文件夹", () => OpenFolder(System.IO.Path.Combine(InstanceDir(), "saves"))),
-                FlatButton("模组文件夹", () => OpenFolder(System.IO.Path.Combine(InstanceDir(), "mods")))),
-        }));
+            FontSize = 12,
+            Foreground = mutedBrush,
+            TextWrapping = TextWrapping.Wrap,
+            IsVisible = false,
+            Margin = new Thickness(0, 2, 0, 0),
+        };
+        _overviewStatus = status;
+        host.Children.Add(OverviewCard("高级管理",
+            WrapButtons(
+                PclButton("导出启动脚本", () => _ = ExportLaunchScriptAsync(status)),
+                PclButton("测试游戏", () => _ = TestGameAsync(status)),
+                PclButton("补全文件", () => CompleteFiles(status)),
+                PclButton("重置", () => ResetInstanceSettings(status))),
+            WrapButtons(
+                PclButton("删除实例", ConfirmDeleteInstance, PclButtonKind.Danger),
+                PclButton("修补核心", () => _ = RepairCoreAsync(status), PclButtonKind.Dark)),
+            status));
+    }
+
+    // ─────────────────────────── 概览构件 ───────────────────────────
+
+    private static Border OverviewCard(string title, params Control[] children)
+    {
+        var stack = new StackPanel { Spacing = 10 };
+        stack.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 15,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ModTheme.BrushResource("QaTextBrush", "#1B1B1B"),
+        });
+        foreach (var child in children) stack.Children.Add(child);
+        return new Border
+        {
+            Background = ModTheme.BrushResource("QaSurfaceBrush", "#FFFFFF"),
+            BorderBrush = ModTheme.BrushResource("QaLineBrush", "#E6E6E6"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(18, 14, 18, 15),
+            BoxShadow = BoxShadows.Parse(ModTheme.IsDark ? "0 10 26 0 #33000000" : "0 10 26 0 #12000000"),
+            Child = stack,
+        };
+    }
+
+    private static Border OverviewSurface(Control child) => new()
+    {
+        Background = ModTheme.BrushResource("QaSurfaceBrush", "#FFFFFF"),
+        BorderBrush = ModTheme.BrushResource("QaLineBrush", "#E6E6E6"),
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(10),
+        Padding = new Thickness(18, 14, 18, 15),
+        BoxShadow = BoxShadows.Parse(ModTheme.IsDark ? "0 10 26 0 #33000000" : "0 10 26 0 #12000000"),
+        Child = child,
+    };
+
+    private static Border OverviewTag(string text, IBrush background, IBrush foreground) => new()
+    {
+        Background = background,
+        CornerRadius = new CornerRadius(6),
+        Padding = new Thickness(8, 3, 8, 3),
+        Child = new TextBlock
+        {
+            Text = text,
+            FontSize = 12,
+            Foreground = foreground,
+            VerticalAlignment = VerticalAlignment.Center,
+        },
+    };
+
+    private static Control OverviewInfoTile(string label, string value, Control icon, int column, bool glow = false)
+    {
+        var iconHost = new Border
+        {
+            Width = 42,
+            Height = 42,
+            CornerRadius = new CornerRadius(12),
+            Background = ModTheme.BrushResource("QaSurface2Brush", "#F5F5F5"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = icon,
+        };
+        if (glow) iconHost.BoxShadow = BoxShadows.Parse("0 0 16 0 #332F6FD0");
+
+        var texts = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        texts.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 13,
+            Foreground = ModTheme.BrushResource("QaMutedBrush", "#6B7280"),
+        });
+        texts.Children.Add(new TextBlock
+        {
+            Text = value,
+            FontSize = 14,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ModTheme.BrushResource("QaTextBrush", "#1B1B1B"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            Children = { iconHost, texts },
+        };
+        Grid.SetColumn(row, column);
+        return row;
+    }
+
+    private static Control TagGlyph()
+    {
+        var path = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M3.2 11.6 V5.4 A1.8 1.8 0 0 1 5 3.6 H11.2 L20.2 12.6 L12.6 20.2 Z M7 7 H7.2"),
+            Stroke = new SolidColorBrush(Color.Parse("#4E7FD0")),
+            StrokeThickness = 1.8,
+            StrokeLineCap = PenLineCap.Round,
+            StrokeJoin = PenLineJoin.Round,
+            Width = 23,
+            Height = 23,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        return path;
+    }
+
+    private static ComboBox MakeCombo(IReadOnlyList<string> items, int selectedIndex)
+    {
+        var combo = new ComboBox
+        {
+            ItemsSource = items,
+            SelectedIndex = selectedIndex,
+            Width = double.NaN,
+            Height = 36,
+            FontSize = 13,
+            CornerRadius = new CornerRadius(8),
+            VerticalContentAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        return combo;
+    }
+
+    private static Control SettingRow(string label, Control control)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("70,*") };
+        grid.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 13,
+            Foreground = ModTheme.BrushResource("QaTextDimBrush", "#3D3D3D"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        Grid.SetColumn(control, 1);
+        grid.Children.Add(control);
+        return grid;
+    }
+
+    private enum PclButtonKind { Normal, Primary, Danger, Dark }
+
+    private static Control PclButton(string text, Action click, PclButtonKind kind = PclButtonKind.Normal)
+    {
+        var dark = ModTheme.IsDark;
+        var normal = kind switch
+        {
+            PclButtonKind.Primary => Color.Parse("#3B82F6"),
+            _ => dark ? Color.Parse("#1F2833") : Colors.White,
+        };
+        var hover = kind switch
+        {
+            PclButtonKind.Primary => Color.Parse("#2563EB"),
+            PclButtonKind.Danger => dark ? Color.Parse("#3A2222") : Color.Parse("#FFF3F3"),
+            _ => dark ? Color.Parse("#283341") : Color.Parse("#F2F7FE"),
+        };
+        var borderColor = kind switch
+        {
+            PclButtonKind.Primary => Color.Parse("#3B82F6"),
+            PclButtonKind.Danger => Color.Parse("#D9534F"),
+            PclButtonKind.Dark => dark ? Color.Parse("#C3CCD6") : Color.Parse("#4B5563"),
+            _ => dark ? Color.Parse("#3A4654") : Color.Parse("#D5DDE8"),
+        };
+        var foreground = kind switch
+        {
+            PclButtonKind.Primary => Colors.White,
+            PclButtonKind.Danger => Color.Parse("#D9534F"),
+            _ => dark ? Color.Parse("#E8E8E8") : Color.Parse("#2B3340"),
+        };
+
+        var border = new Border
+        {
+            Background = new SolidColorBrush(normal),
+            BorderBrush = new SolidColorBrush(borderColor),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(14, 6, 14, 6),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Child = new TextBlock
+            {
+                Text = text,
+                FontSize = 12.5,
+                Foreground = new SolidColorBrush(foreground),
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            },
+        };
+        border.Tapped += (_, _) => click();
+        border.PointerEntered += (_, _) =>
+        {
+            border.Background = new SolidColorBrush(hover);
+            if (kind == PclButtonKind.Danger) border.BorderBrush = new SolidColorBrush(Color.Parse("#C0392B"));
+        };
+        border.PointerExited += (_, _) =>
+        {
+            border.Background = new SolidColorBrush(normal);
+            border.BorderBrush = new SolidColorBrush(borderColor);
+        };
+        return border;
+    }
+
+    private static WrapPanel WrapButtons(params Control[] children)
+    {
+        var panel = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (var child in children)
+        {
+            child.Margin = new Thickness(0, 0, 10, 8);
+            panel.Children.Add(child);
+        }
+        return panel;
+    }
+
+    private static string LoaderDisplayName(string kind) => kind switch
+    {
+        "fabric" => "Fabric",
+        "forge" => "Forge",
+        "neoforge" => "NeoForge",
+        "optifine" => "OptiFine",
+        _ => "原版",
+    };
+
+    private static string? AfterPrefix(string name, string prefix) =>
+        name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? name[prefix.Length..] : null;
+
+    private static string LoaderVersion(JsonObject? meta, string kind, string mcVersion, string versionId)
+    {
+        if (kind == "none") return "";
+        try
+        {
+            if (meta?["libraries"] is JsonArray libs)
+            {
+                foreach (var lib in libs.OfType<JsonObject>())
+                {
+                    var name = lib["name"]?.ToString() ?? "";
+                    string? version = kind switch
+                    {
+                        "fabric" => AfterPrefix(name, "net.fabricmc:fabric-loader:"),
+                        "forge" => AfterPrefix(name, "net.minecraftforge:forge:"),
+                        "neoforge" => AfterPrefix(name, "net.neoforged:neoforge:"),
+                        _ => null,
+                    };
+                    if (string.IsNullOrWhiteSpace(version)) continue;
+                    version = version.Split(':')[0];
+                    if (kind == "forge" && !string.IsNullOrWhiteSpace(mcVersion) &&
+                        version.StartsWith(mcVersion + "-", StringComparison.OrdinalIgnoreCase))
+                        version = version[(mcVersion.Length + 1)..];
+                    if (!string.IsNullOrWhiteSpace(version)) return version;
+                }
+            }
+        }
+        catch
+        {
+            // 库列表异常时继续从版本名里猜
+        }
+
+        var id = versionId ?? "";
+        Match match = kind switch
+        {
+            "fabric" => Regex.Match(id, @"fabric[-_ ]?(?:loader[-_ ]?)?(\d[\w.\-+]+)", RegexOptions.IgnoreCase),
+            "forge" => Regex.Match(id, @"forge[-_ ]?(\d[\d.\-]+)", RegexOptions.IgnoreCase),
+            "neoforge" => Regex.Match(id, @"neoforge[-_ ]?(\d[\d.\-]+)", RegexOptions.IgnoreCase),
+            "optifine" => Regex.Match(id, @"optifine[-_ ]?([^\s]+)", RegexOptions.IgnoreCase),
+            _ => Match.Empty,
+        };
+        return match.Success ? match.Groups[1].Value : "";
+    }
+
+    private static void SetOverviewStatus(TextBlock status, string text, bool error = false)
+    {
+        status.Text = text;
+        status.Foreground = new SolidColorBrush(error
+            ? Color.Parse("#C0392B")
+            : ModTheme.ColorResource("QaMutedBrush", "#5F6B7A"));
+        status.IsVisible = true;
+    }
+
+    private async Task LaunchGameFromPowerAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_versionId)) return;
+        if (ModServices.Shared.Game.IsRunning)
+        {
+            if (_overviewStatus is not null) SetOverviewStatus(_overviewStatus, "游戏已经在运行了。");
+            else QaMessageBox.Show("提示", "游戏已经在运行了。", QaMessageBox.AccentBlue, "确定");
+            return;
+        }
+        if (_overviewStatus is not null) SetOverviewStatus(_overviewStatus, "正在启动游戏…");
+        var error = await ModLaunch.Shared.LaunchAsync(_versionId);
+        if (error is null)
+        {
+            if (_overviewStatus is not null) SetOverviewStatus(_overviewStatus, "已开始启动游戏。");
+        }
+        else
+        {
+            QaMessageBox.Show("启动失败", error, QaMessageBox.AccentRed, "确定");
+        }
+    }
+
+    private async Task ExportLaunchScriptAsync(TextBlock status)
+    {
+        try
+        {
+            var isWin = OperatingSystem.IsWindows();
+            var exe = Environment.ProcessPath ?? "";
+            if (string.IsNullOrWhiteSpace(exe))
+            {
+                SetOverviewStatus(status, "无法确定启动器可执行文件路径。", true);
+                return;
+            }
+            var top = TopLevel.GetTopLevel(this);
+            if (top is null) return;
+            var suggested = $"启动-{SafeFileName(InstanceTitle())}" + (isWin ? ".bat" : ".command");
+            var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "导出启动脚本",
+                SuggestedFileName = suggested,
+                DefaultExtension = isWin ? "bat" : "command",
+                FileTypeChoices = new[]
+                {
+                    isWin
+                        ? new FilePickerFileType("批处理脚本") { Patterns = new[] { "*.bat" } }
+                        : new FilePickerFileType("启动脚本") { Patterns = new[] { "*.command", "*.sh" } },
+                },
+            });
+            var target = file?.TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(target)) return;
+
+            string script;
+            if (isWin)
+            {
+                script = $"@echo off\r\ncd /d \"{GameDir()}\"\r\n\"{exe}\" --launch \"{_versionId}\"\r\n";
+            }
+            else
+            {
+                script = $"#!/bin/sh\ncd \"{GameDir()}\" || exit 1\n\"{exe}\" --launch \"{_versionId}\"\n";
+            }
+            await File.WriteAllTextAsync(target, script, new UTF8Encoding(false));
+            if (!isWin)
+            {
+                try
+                {
+                    File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+                        UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                        UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+                }
+                catch
+                {
+                    // 改不了权限也能用 sh 手动跑
+                }
+            }
+            SetOverviewStatus(status, $"启动脚本已导出：{target}");
+        }
+        catch (Exception ex)
+        {
+            SetOverviewStatus(status, $"导出启动脚本失败：{ex.Message}", true);
+        }
+    }
+
+    private static string SafeFileName(string name)
+    {
+        var invalid = System.IO.Path.GetInvalidFileNameChars();
+        var cleaned = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
+        return cleaned.Length == 0 ? "instance" : cleaned;
+    }
+
+    private async Task TestGameAsync(TextBlock status)
+    {
+        if (ModServices.Shared.Game.IsRunning)
+        {
+            SetOverviewStatus(status, "游戏已经在运行了。");
+            return;
+        }
+        SetOverviewStatus(status, "正在启动游戏…");
+        var error = await ModLaunch.Shared.LaunchAsync(_versionId);
+        if (error is null) SetOverviewStatus(status, "已开始启动游戏，日志可在 .qingyao/logs 查看。");
+        else SetOverviewStatus(status, error, true);
+    }
+
+    private void CompleteFiles(TextBlock status)
+    {
+        try
+        {
+            var dir = InstanceDir();
+            Directory.CreateDirectory(dir);
+            var created = 0;
+            foreach (var folder in ModInstance.GameFolders)
+            {
+                var path = System.IO.Path.Combine(dir, folder);
+                if (Directory.Exists(path)) continue;
+                Directory.CreateDirectory(path);
+                created++;
+            }
+            ModInstance.EnsureSeeded(_config, _versionId);
+            var jsonPath = System.IO.Path.Combine(GameDir(), "versions", _versionId, _versionId + ".json");
+            var jar = ModVersion.ResolveClientJar(GameDir(), _versionId)
+                      ?? ModVersion.ResolveClientJar(GameDir(), ModInstance.MinecraftVersion(_config, _versionId));
+            var missing = new List<string>();
+            if (!File.Exists(jsonPath)) missing.Add("版本 json");
+            if (jar is null) missing.Add("客户端 jar");
+            if (missing.Count > 0)
+            {
+                SetOverviewStatus(status,
+                    $"已补全目录（新建 {created} 个文件夹），但缺少{string.Join("、", missing)}，可点「修补核心」。", true);
+            }
+            else if (created > 0)
+            {
+                SetOverviewStatus(status, $"已补全实例文件：新建了 {created} 个文件夹。");
+            }
+            else
+            {
+                SetOverviewStatus(status, "实例文件已经完整，无需补全。");
+            }
+        }
+        catch (Exception ex)
+        {
+            SetOverviewStatus(status, $"补全文件失败：{ex.Message}", true);
+        }
+    }
+
+    private void ResetInstanceSettings(TextBlock status)
+    {
+        try
+        {
+            if (_config.Root["version_profiles"] is JsonObject profiles &&
+                profiles[ProfilePath()] is JsonObject obj)
+            {
+                foreach (var key in new[]
+                         {
+                             "memory_mb", "java_path", "jvm_arguments", "initial_memory_mb",
+                             "server", "window_title",
+                         })
+                    obj.Remove(key);
+                _config.Save();
+            }
+            var resolved = ModLaunchSettings.Resolve(_config, _versionId);
+            SetOverviewStatus(status, $"已重置为默认设置（内存 {resolved.MemoryMb} MB，Java 自动检测）。");
+        }
+        catch (Exception ex)
+        {
+            SetOverviewStatus(status, $"重置失败：{ex.Message}", true);
+        }
+    }
+
+    private void ConfirmDeleteInstance()
+    {
+        QaMessageBox.Show("删除实例",
+            $"确定删除实例 {InstanceTitle()}？\n将删除 versions/{_versionId} 目录以及该实例的配置，删除后无法恢复。",
+            QaMessageBox.AccentRed, "删除", DeleteInstance);
+    }
+
+    private void DeleteInstance()
+    {
+        try
+        {
+            var dir = ProfilePath();
+            var root = System.IO.Path.GetFullPath(GameDir());
+            if (Directory.Exists(dir) && dir.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                Directory.Delete(dir, true);
+
+            if (_config.Root["version_profiles"] is JsonObject profiles) profiles.Remove(ProfilePath());
+            if (_config.Root["launch_counts"] is JsonObject counts) counts.Remove(_versionId);
+            if (_config.SelectedVersion == _versionId) _config.SelectedVersion = "";
+            _config.Save();
+            Finish(true);
+        }
+        catch (Exception ex)
+        {
+            QaMessageBox.Show("删除失败", ex.Message, QaMessageBox.AccentRed, "确定");
+        }
+    }
+
+    private async Task RepairCoreAsync(TextBlock status)
+    {
+        try
+        {
+            var mcVersion = ModInstance.MinecraftVersion(_config, _versionId);
+            var jar = ModVersion.ResolveClientJar(GameDir(), _versionId)
+                      ?? (string.IsNullOrWhiteSpace(mcVersion) ? null : ModVersion.ResolveClientJar(GameDir(), mcVersion));
+            if (jar is not null)
+            {
+                SetOverviewStatus(status, "核心文件完整，无需修补。");
+                return;
+            }
+            var baseVersion = string.IsNullOrWhiteSpace(mcVersion) ? _versionId : mcVersion;
+            SetOverviewStatus(status, $"缺少客户端 jar，正在修补 {baseVersion}…");
+            await ModServices.Shared.Installer.InstallAsync(baseVersion, GameDir(), null, CancellationToken.None);
+            var repaired = ModVersion.ResolveClientJar(GameDir(), baseVersion);
+            SetOverviewStatus(status, repaired is not null
+                ? $"核心修补完成：已补齐 {baseVersion} 的核心文件。"
+                : $"修补完成，但仍未找到 {baseVersion} 的客户端 jar，请到下载页重新安装该版本。", repaired is null);
+        }
+        catch (Exception ex)
+        {
+            SetOverviewStatus(status, $"修补核心失败：{ex.Message}", true);
+        }
     }
 
     private static string TypeLabel(string type) => type switch

@@ -30,12 +30,12 @@ public static class ModLangAuto
             tb.Text = hit;
         });
 
-        TextBox.WatermarkProperty.Changed.AddClassHandler<TextBox>((box, _) =>
+        TextBox.PlaceholderTextProperty.Changed.AddClassHandler<TextBox>((box, _) =>
         {
-            if (box.Watermark is not string text) return;
+            if (box.PlaceholderText is not string text) return;
             var hit = Lookup(text);
             if (hit is null) return;
-            box.Watermark = hit;
+            box.PlaceholderText = hit;
         });
 
         ContentControl.ContentProperty.Changed.AddClassHandler<ContentControl>((control, _) =>
@@ -78,10 +78,10 @@ public static class ModLangAuto
                     if (hit is not null) tb.Text = hit;
                     break;
                 }
-                case TextBox box when box.Watermark is string w:
+                case TextBox box when box.PlaceholderText is string w:
                 {
                     var hit = Lookup(w);
-                    if (hit is not null) box.Watermark = hit;
+                    if (hit is not null) box.PlaceholderText = hit;
                     break;
                 }
                 case ContentControl control when control.Content is string c:

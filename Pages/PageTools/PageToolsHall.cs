@@ -18,17 +18,20 @@ public sealed class PageToolsHall : UserControl, IRefreshablePage
 {
     private readonly StackPanel _list = new() { Spacing = 8 };
     private readonly TextBlock _status = new() { Classes = { "dim" }, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBox _address = new() { PlaceholderText = "example.com 或 127.0.0.1:25565" };
+    private readonly TextBox _address = new() { PlaceholderText = ModLang.T("box.server.addr") };
     private bool _scanning;
 
     public PageToolsHall()
     {
+        ToolTip.SetTip(_address, "example.com 或 127.0.0.1:25565");
         Content = Build();
         _ = ScanLocalAsync();
     }
 
     private Control Build()
     {
+        var testButton = UiKit.Button("测试连通", async () => await TestAsync(_address.Text ?? ""), primary: true);
+        testButton.VerticalAlignment = VerticalAlignment.Center;
         var card = UiKit.Card("联机大厅",
             UiKit.Note("在线房间服务还没接入。这里能先用的是：检测本机 25565 上的服务端、以及测一个地址通不通。"),
             new Grid
@@ -38,11 +41,10 @@ public sealed class PageToolsHall : UserControl, IRefreshablePage
                 Children =
                 {
                     _address,
-                    Placed(UiKit.Button("测试连通", async () => await TestAsync(_address.Text ?? ""), primary: true), 1),
+                    Placed(testButton, 1),
                 },
             },
             _status);
-
         var localCard = new Border { Classes = { "card" }, Padding = new Thickness(16, 14, 16, 15) };
         localCard.Child = new StackPanel
         {

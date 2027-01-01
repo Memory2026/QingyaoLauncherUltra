@@ -20,7 +20,7 @@ public sealed class PageSetupJava : UserControl, IRefreshablePage
     private readonly ModConfig _cfg = ModServices.Shared.Config;
     private readonly StackPanel _list = new() { Spacing = 6 };
     private readonly TextBlock _status = new() { Classes = { "dim" } };
-    private readonly TextBox _addBox = new() { PlaceholderText = ModLang.T("java.addHint") };
+    private readonly TextBox _addBox = new() { PlaceholderText = ModLang.T("java.addLabel") };
     private IReadOnlyList<JavaRuntime> _runtimes = Array.Empty<JavaRuntime>();
     private bool _loading;
 
@@ -39,6 +39,9 @@ public sealed class PageSetupJava : UserControl, IRefreshablePage
             if (!string.IsNullOrWhiteSpace(path)) _addBox.Text = path;
         });
         var add = UiKit.Button(ModLang.T("java.add"), () => AddManual(_addBox.Text ?? ""), primary: true);
+        ToolTip.SetTip(_addBox, ModLang.T("java.addHint"));
+        browse.VerticalAlignment = VerticalAlignment.Center;
+        add.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(browse, 1);
         Grid.SetColumn(add, 2);
         addRow.Children.Add(_addBox);

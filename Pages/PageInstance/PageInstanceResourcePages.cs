@@ -38,40 +38,15 @@ public sealed partial class PageInstanceSetup
 
     // ═══════════════════════════ 通用小件 ═══════════════════════════
 
-    /// <summary>整宽搜索框：白底细边 + 放大镜 + 无边框输入（文字由 QaTextBox 模板垂直居中）。</summary>
+    /// <summary>整宽搜索框：wave 风格（浮动标签 + 聚焦波浪下划线），标签就是原来的占位文字。</summary>
     private static Control SearchBox(string watermark, Action<string> changed)
     {
         var box = new TextBox
         {
-            Watermark = watermark,
-            FontSize = 12.8,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(0),
-            MinHeight = 34,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            PlaceholderText = watermark,
         };
         box.TextChanged += (_, _) => changed(box.Text ?? "");
-
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-        var icon = QaIcon.Make("search", 15, new SolidColorBrush(InkGray), 1.6);
-        icon.VerticalAlignment = VerticalAlignment.Center;
-        icon.Margin = new Thickness(0, 0, 8, 0);
-        grid.Children.Add(icon);
-        Grid.SetColumn(box, 1);
-        grid.Children.Add(box);
-
-        return new Border
-        {
-            Background = Brushes.White,
-            BorderBrush = new SolidColorBrush(LineSoft),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12, 0, 12, 0),
-            Height = 38,
-            Child = grid,
-        };
+        return box;
     }
 
     /// <summary>胶囊 tab：选中深色实心白字，未选浅灰底。</summary>

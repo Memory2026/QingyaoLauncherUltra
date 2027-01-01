@@ -40,7 +40,7 @@ public sealed class QaMessageBox : UserControl, IBuiltinModal
             Foreground = new SolidColorBrush(Color.Parse("#1B1B1B")),
             Cursor = new Cursor(StandardCursorType.Hand),
         };
-        ok.Click += (_, _) => Close();
+        ok.Click += (_, _) => Close(true);
 
         var head = new TextBlock
         {
@@ -93,20 +93,26 @@ public sealed class QaMessageBox : UserControl, IBuiltinModal
 
         KeyDown += (_, e) =>
         {
-            if (e.Key is Key.Enter or Key.Escape or Key.Space)
+            if (e.Key is Key.Enter or Key.Space)
             {
-                Close();
+                Close(true);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                // Esc 只关掉消息框，不触发确认动作（删除类回调不会误执行）
+                Close(false);
                 e.Handled = true;
             }
         };
     }
 
-    public void Cancel() => Close();
+    public void Cancel() => Close(false);
 
-    private void Close()
+    private void Close(bool confirmed)
     {
         Owner?.CloseBuiltinModal();
-        _onClose?.Invoke();
+        if (confirmed) _onClose?.Invoke();
     }
 
     private static WinMain? Owner =>
