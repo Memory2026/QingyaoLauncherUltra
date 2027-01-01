@@ -521,7 +521,12 @@ public partial class WinMain : Window
         // 社区资源在「游戏版本下载」页里（左栏的模组/整合包/…），不是独立的 Nav 项
         Navigate("versions");
         if (_nav.TryGetValue("versions", out var item) && item.Page is PageDownloadVersion versionPage)
-            versionPage.OpenCommunityProject("mods", projectId);
+        {
+            // 等下载页完成挂载与布局后再打开项目，避免初始化流程把目标详情状态覆盖掉。
+            Dispatcher.UIThread.Post(
+                () => versionPage.OpenCommunityProject("mods", projectId),
+                DispatcherPriority.Render);
+        }
     }
 
     public void Navigate(string key)
