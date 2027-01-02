@@ -6,6 +6,7 @@
             Background="{DynamicResource QaSurfaceBrush}"
             BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1"
             BoxShadow="0 12 32 0 #22000000">
+        <Grid>
         <StackPanel Spacing="11">
             <TextBlock Name="Kicker" Classes="dim" Text="识别到整合包" />
 
@@ -54,5 +55,14 @@
                         Width="112" Height="38" />
             </StackPanel>
         </StackPanel>
+
+            <!-- 最小化：把卡片收起来，安装在后台继续，右下角进度能看到也能再展开 -->
+            <Button Name="MinimizeButton" Content="—" FontSize="13" Padding="0"
+                    Width="26" Height="26" CornerRadius="13"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-6,-10,0"
+                    Background="Transparent" BorderThickness="0" Cursor="Hand"
+                    ToolTip.Tip="最小化（下载在后台继续）"
+                    Foreground="{DynamicResource QaMutedBrush}" />
+        </Grid>
     </Border>
 </UserControl>

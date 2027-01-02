@@ -483,7 +483,8 @@ public static class ModPack
                 if (pack.JarPath is null || !File.Exists(pack.JarPath))
                     return new ModPackResult(false, "这个 jar 找不到了。", "", 0, 0, notes);
                 var name = Path.GetFileName(pack.JarPath);
-                var jarDir = Path.Combine(ModInstance.Dir(gameRoot, currentVersionId), "mods");
+                // 单个模组按隔离设置落盘：隔离时装进 versions/<版本>/mods，不隔离时装进启动器文件夹的 mods
+                var jarDir = Path.Combine(ModInstance.Dir(ModServices.Shared.Config, currentVersionId), "mods");
                 Directory.CreateDirectory(jarDir);
                 var target = Path.Combine(jarDir, name);
                 progress?.Report(new InstallProgress("模组", 0, 1, name, 0, 0, $"正在放进 mods：{name}"));
@@ -621,16 +622,8 @@ public static class ModPack
 
     private static async Task DownloadToAsync(string url, string target, CancellationToken ct)
     {
-        var part = target + ".part";
-        using (var resp = await Cf.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
-        {
-            resp.EnsureSuccessStatusCode();
-            await using var input = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-            await using var output = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
-            await input.CopyToAsync(output, ct).ConfigureAwait(false);
-        }
-        if (File.Exists(target)) File.Delete(target);
-        File.Move(part, target);
+        // 整合包里的模组经常几十上百兆：走多线程分块下载（线程数读设置），别一条连接慢慢挤
+        await ModNet.SaveAsync(Cf, url, target, null, ct).ConfigureAwait(false);
     }
 
     /// <summary>把整合包里的文件铺进游戏目录；返回复制的文件数。</summary>

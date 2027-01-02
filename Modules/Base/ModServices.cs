@@ -27,7 +27,7 @@ public sealed class ModServices
         Repository = new ModVersion(Http);
         Installer = new ModVersionInstaller(Http, Repository);
         Game = new ModGame();
-        Game.LogReceived += line => AppendLog(line);
+        Game.LogReceived += line => AppendLog(line, fromGame: true);
         Game.Exited += code => GameExited?.Invoke(code);
     }
 
@@ -38,6 +38,9 @@ public sealed class ModServices
     public ModGame Game { get; }
 
     public event Action<string>? LogAppended;
+
+    /// <summary>跟 LogAppended 同时发，多带一个「这行是游戏进程输出还是启动器自己写的」标记（启动日志窗口要按来源上色、补时间）。</summary>
+    public event Action<string, bool>? LogLine;
     public event Action<int>? GameExited;
 
     public IReadOnlyList<string> RecentLog
@@ -48,7 +51,7 @@ public sealed class ModServices
         }
     }
 
-    public void AppendLog(string line)
+    public void AppendLog(string line, bool fromGame = false)
     {
         lock (_recentLog)
         {
@@ -56,6 +59,7 @@ public sealed class ModServices
             if (_recentLog.Count > 600) _recentLog.RemoveRange(0, _recentLog.Count - 600);
         }
         LogAppended?.Invoke(line);
+        LogLine?.Invoke(line, fromGame);
     }
 
     public void ClearLog()

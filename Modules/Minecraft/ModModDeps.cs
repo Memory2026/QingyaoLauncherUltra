@@ -256,16 +256,7 @@ public static class ModModDeps
         {
             var safeName = string.IsNullOrWhiteSpace(fileName) ? "dependency.jar" : fileName;
             var target = UniquePath(Path.Combine(dir, safeName));
-            using var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct)
-                .ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            var tmp = target + ".part";
-            await using (var src = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
-            await using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true))
-            {
-                await src.CopyToAsync(dst, ct).ConfigureAwait(false);
-            }
-            File.Move(tmp, target, overwrite: true);
+            await ModNet.SaveAsync(Http, url, target, null, ct).ConfigureAwait(false);
             return true;
         }
         catch

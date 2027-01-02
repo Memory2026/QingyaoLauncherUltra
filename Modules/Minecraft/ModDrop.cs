@@ -209,7 +209,7 @@ public static class ModDrop
         => Task.Run<DropResult>(() =>
         {
             var cfg = ModServices.Shared.Config;
-            var instDir = ModInstance.Dir(cfg.GameRoot, instanceId);
+            var instDir = ModInstance.Dir(cfg, instanceId);
             ct.ThrowIfCancellationRequested();
 
             switch (info.Kind)
@@ -472,12 +472,12 @@ public static class ModDrop
         catch { return 0; }
     }
 
-    /// <summary>当前实例里能放数据包的存档名。</summary>
-    public static IReadOnlyList<string> SavesOf(string gameRoot, string? versionId)
+    /// <summary>当前实例里能放数据包的存档名（隔离设置不同，存档位置也不同）。</summary>
+    public static IReadOnlyList<string> SavesOf(ModConfig cfg, string? versionId)
     {
         try
         {
-            var dir = System.IO.Path.Combine(ModInstance.Dir(gameRoot, versionId), "saves");
+            var dir = System.IO.Path.Combine(ModInstance.Dir(cfg, versionId), "saves");
             if (!Directory.Exists(dir)) return Array.Empty<string>();
             return Directory.GetDirectories(dir)
                 .Where(d => File.Exists(System.IO.Path.Combine(d, "level.dat")))

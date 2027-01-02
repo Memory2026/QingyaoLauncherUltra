@@ -40,6 +40,7 @@ public partial class PageDropInstall : UserControl, IBuiltinModal
         cancel.Click += (_, _) => Close();
         install.Click += async (_, _) => await OnInstallAsync().ConfigureAwait(true);
         nameBox.TextChanged += (_, _) => ValidateName();
+        this.FindControl<Button>("MinimizeButton")!.Click += (_, _) => Minimize();
 
         Fill();
     }
@@ -48,8 +49,11 @@ public partial class PageDropInstall : UserControl, IBuiltinModal
     {
         var cfg = ModServices.Shared.Config;
         var versionId = cfg.SelectedVersion ?? "";
-        var instDir = ModInstance.Dir(cfg.GameRoot, versionId);
-        var instRel = string.IsNullOrWhiteSpace(versionId) ? "（启动器目录）" : $"versions/{versionId}";
+        var instDir = ModInstance.Dir(cfg, versionId);
+        var mode = ModInstance.Mode(cfg);
+        var instRel = mode == ModInstance.IsolationMode.None || string.IsNullOrWhiteSpace(versionId)
+            ? "（启动器目录）"
+            : $"versions/{versionId}";
 
         var kicker = this.FindControl<TextBlock>("Kicker")!;
         var icon = this.FindControl<Image>("KindIcon")!;
@@ -89,13 +93,22 @@ public partial class PageDropInstall : UserControl, IBuiltinModal
         itemName.Text = _info.Name;
         meta.Text = _info.Meta;
         size.Text = _info.Bytes > 0 ? ModCommunity.Size(_info.Bytes) : "—";
-        instance.Text = string.IsNullOrWhiteSpace(versionId) ? "未选择版本（会装到启动器目录）" : $"{versionId}（版本隔离）";
+        if (string.IsNullOrWhiteSpace(versionId))
+            instance.Text = "未选择版本（会装到启动器目录）";
+        else if (mode == ModInstance.IsolationMode.None)
+            instance.Text = $"{versionId}（不隔离：所有版本共用）";
+        else if (mode == ModInstance.IsolationMode.Mods)
+            instance.Text = $"{versionId}（仅隔离模组与配置）";
+        else
+            instance.Text = $"{versionId}（版本隔离）";
 
         switch (_info.Kind)
         {
             case DropKind.Mod:
                 target.Text = $"{instRel}/mods";
-                note.Text = "放进当前版本的 mods 目录（版本隔离），换个版本不会互相影响。";
+                note.Text = mode == ModInstance.IsolationMode.None
+                    ? "放进启动器文件夹的 mods（不隔离），所有版本都会加载它。"
+                    : "放进当前版本的 mods 目录（版本隔离），换个版本不会互相影响。";
                 break;
             case DropKind.ResourcePack:
                 target.Text = $"{instRel}/resourcepacks";
@@ -108,7 +121,7 @@ public partial class PageDropInstall : UserControl, IBuiltinModal
             case DropKind.DataPack:
             {
                 target.Text = $"{instRel}/saves/<存档>/datapacks";
-                var saves = ModDrop.SavesOf(cfg.GameRoot, versionId);
+                var saves = ModDrop.SavesOf(cfg, versionId);
                 var box = this.FindControl<ComboBox>("SaveBox")!;
                 var options = saves.ToList();
                 options.Add("所有存档");
@@ -264,6 +277,14 @@ public partial class PageDropInstall : UserControl, IBuiltinModal
         }
 
         Finished?.Invoke(result);
+    }
+
+    /// <summary>最小化：卡片收起，拷贝 / 解压继续在后台跑，点右下角可再展开。</summary>
+    private void Minimize()
+    {
+        WinMain.Current?.MinimizeBuiltinModal(this);
+        ModNotify.Info(_busy ? "安装已最小化" : "已收起安装窗口",
+            _busy ? "安装继续在后台进行，点右下角可再展开。" : "点右下角可以再展开。");
     }
 
     public void Cancel()

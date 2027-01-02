@@ -449,39 +449,8 @@ public static class ModCommunity
                 return (false, "这个文件没有可用的下载地址（作者可能关掉了第三方下载），点上面的「CurseForge 页面」可以手动下。");
             }
 
-            using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct)
-                .ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            var total = response.Content.Headers.ContentLength ?? file.Size;
-            var tmp = targetPath + ".part";
-            await using (var src = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
-            await using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true))
-            {
-                if (progress is null)
-                {
-                    await src.CopyToAsync(dst, ct).ConfigureAwait(false);
-                }
-                else
-                {
-                    // 按块读，顺手把已下载字节喂给右下角的下载面板
-                    var buffer = new byte[1 << 16];
-                    long done = 0;
-                    var last = DateTime.UtcNow;
-                    int read;
-                    while ((read = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-                    {
-                        await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-                        done += read;
-                        if ((DateTime.UtcNow - last).TotalMilliseconds >= 120)
-                        {
-                            progress.Report((done, total));
-                            last = DateTime.UtcNow;
-                        }
-                    }
-                    progress.Report((done, total));
-                }
-            }
-            File.Move(tmp, targetPath, overwrite: true);
+            // 多线程分块下载：大文件几条连接一起拉，进度照样喂给右下角面板
+            await ModNet.SaveAsync(Http, uri.ToString(), targetPath, progress, ct).ConfigureAwait(false);
             return (true, targetPath);
         }
         catch (Exception ex)
@@ -573,16 +542,7 @@ public static class ModCommunity
                 // 挪不动就算了，不影响这次安装
             }
 
-            using var resp = await Http.GetAsync(fileUrl, HttpCompletionOption.ResponseHeadersRead, ct)
-                .ConfigureAwait(false);
-            resp.EnsureSuccessStatusCode();
-            var tmp = target + ".part";
-            await using (var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
-            await using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true))
-            {
-                await src.CopyToAsync(dst, ct).ConfigureAwait(false);
-            }
-            File.Move(tmp, target, overwrite: true);
+            await ModNet.SaveAsync(Http, fileUrl, target, null, ct).ConfigureAwait(false);
             return (true, fileName);
         }
         catch (Exception ex)
@@ -662,16 +622,7 @@ public static class ModCommunity
         var target = Path.Combine(dir, picked.Value.FileName);
         try
         {
-            using var response = await Http.GetAsync(picked.Value.Url, HttpCompletionOption.ResponseHeadersRead, ct)
-                .ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            var tmp = target + ".part";
-            await using (var src = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
-            await using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true))
-            {
-                await src.CopyToAsync(dst, ct).ConfigureAwait(false);
-            }
-            File.Move(tmp, target, overwrite: true);
+            await ModNet.SaveAsync(Http, picked.Value.Url, target, null, ct).ConfigureAwait(false);
             return (true, target);
         }
         catch (Exception ex)

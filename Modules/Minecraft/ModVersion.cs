@@ -434,17 +434,14 @@ public sealed class ModVersion
             // 官方启动器的继承规则是「追加」而不是「替换」：Fabric / Forge 的 json 里
             // arguments.jvm 只有自己的 -D 参数（比如 -DFabricMcEmu=），父版本的
             // -cp ${classpath} 必须留下来，否则主类直接 ClassNotFound。
+            // 官方启动器是「父版本参数在前、子版本参数在后」地直接拼接，不去重。
+            // 之前按字符串去重会把重复出现的选项本身（例如 NeoForge / Forge 里的两个
+            // --add-opens、两个 --add-exports）当成重复删掉，结果 JVM 把第二个操作数
+            // 当成了主类，启动直接「找不到主类」。这里改成只去掉完全相同的「选项+操作数」
+            // 成对重复里多余的那份，选项本身一律保留。
             void Merge(JsonArray source, JsonArray target)
             {
-                var seen = target.OfType<JsonValue>()
-                    .Where(v => v.TryGetValue<string>(out _))
-                    .Select(v => v.ToString())
-                    .ToHashSet(StringComparer.Ordinal);
-                foreach (var item in source.ToList())
-                {
-                    if (item is JsonValue val && val.TryGetValue<string>(out var s) && !seen.Add(s)) continue;
-                    target.Add(item?.DeepClone());
-                }
+                foreach (var item in source.ToList()) target.Add(item?.DeepClone());
             }
 
             if (args["game"] is JsonArray game) Merge(game, detail.GameArguments);

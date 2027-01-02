@@ -165,25 +165,17 @@ public static class ModJavaPresets
 
     private static async Task DownloadAsync(string url, string dest, Action<int> progress)
     {
-        using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
-        resp.EnsureSuccessStatusCode();
-        var total = resp.Content.Headers.ContentLength ?? 0;
-        await using var source = await resp.Content.ReadAsStreamAsync();
-        await using var target = File.Create(dest);
-        var buffer = new byte[81920];
-        long read = 0;
+        // Java 运行时压缩包一般一两百兆，多线程分块下明显快；进度换算成百分比回传
         var last = -1;
-        int n;
-        while ((n = await source.ReadAsync(buffer)) > 0)
+        var report = new Progress<(long Done, long Total)>(p =>
         {
-            await target.WriteAsync(buffer.AsMemory(0, n));
-            read += n;
-            if (total <= 0) continue;
-            var pct = (int)(read * 100 / total);
-            if (pct == last) continue;
+            if (p.Total <= 0) return;
+            var pct = (int)Math.Clamp(p.Done * 100 / p.Total, 0, 100);
+            if (pct == last) return;
             last = pct;
             progress(pct);
-        }
+        });
+        await ModNet.SaveAsync(Http, url, dest, report, default).ConfigureAwait(false);
     }
 
     private static void ExtractTarGz(string file, string dest)

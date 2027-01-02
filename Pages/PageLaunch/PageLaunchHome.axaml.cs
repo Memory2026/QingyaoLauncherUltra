@@ -802,8 +802,15 @@ public partial class PageLaunchHome : UserControl, IRefreshablePage
         Dispatcher.UIThread.Post(() =>
         {
             UpdateGameState();
-            var reason = code == 0 ? null : ExplainExit(code);
-            SetStatus(reason ?? (code == 0 ? ModLang.T("游戏已正常退出。") : ModLang.F("游戏已退出（退出码 {0}）。", code)));
+            // 正常退出不往首页底下补小字（日志窗口已经写了），顺手把「已启动游戏。」这类旧状态清掉；
+            // 只有真的出了状况才提示原因
+            if (code == 0)
+            {
+                SetStatus(string.Empty);
+                if (C<TextBlock>("LaunchStatus") is { } quiet) quiet.IsVisible = false;
+                return;
+            }
+            SetStatus(ExplainExit(code) ?? ModLang.F("游戏已退出（退出码 {0}）。", code));
         });
     }
 

@@ -52,7 +52,7 @@ public sealed class ModLaunch
 
             try
             {
-                var injectorJar = await ModAuthInjector.EnsureAsync(_services.Http, gameRoot, _services.AppendLog, System.Threading.CancellationToken.None).ConfigureAwait(false);
+                var injectorJar = await ModAuthInjector.EnsureAsync(_services.Http, gameRoot, line => _services.AppendLog(line), System.Threading.CancellationToken.None).ConfigureAwait(false);
                 preJvm.Add($"-javaagent:{injectorJar}={credential.ApiRoot}");
             }
             catch (Exception ex)
@@ -101,9 +101,12 @@ public sealed class ModLaunch
             return "这个版本还没装完整（缺少客户端 jar）：请到「游戏版本下载」重新安装一次。";
         }
 
-        // 版本隔离：这个版本的游戏目录是 versions/<版本>，第一次用时把老内容复制进去
+        // 版本隔离：按「设置 · 启动 · 默认实例隔离」算游戏目录。
+        // 不隔离 → 直接用启动器文件夹；隔离所有实例 → versions/<版本>；
+        // 仅隔离模组与配置 → 仍是 versions/<版本>，但存档等用链接共用。
         ModInstance.EnsureSeeded(cfg, versionId);
-        var instanceDir = ModInstance.Dir(gameRoot, versionId);
+        ModInstance.EnsureShared(cfg, versionId);
+        var instanceDir = ModInstance.Dir(cfg, versionId);
 
         // 模组前置预检：缺前置时 Fabric 会直接崩在加载阶段（界面上只看到「退出码 1」），
         // 所以启动前先扫一遍 mods，能自动补装就补，补不上就把缺什么讲清楚。
@@ -168,6 +171,7 @@ public sealed class ModLaunch
 
         try
         {
+            _services.AppendLog($"正在启动 {versionId} …");
             _services.Game.Start(plan);
             ApplyProcessPriority(cfg.Text("normal", "launch", "priority"));
             ModLaunchBehavior.NotifyStarted(cfg.Text("keep", "launch", "launcher_visibility"));

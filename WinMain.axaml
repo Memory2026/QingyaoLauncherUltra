@@ -62,6 +62,19 @@
                     HorizontalAlignment="Right" VerticalAlignment="Bottom"
                     Margin="0,0,22,88" Spacing="9" IsHitTestVisible="True" />
 
+        <!-- 左下角：被最小化的安装卡片，点一下再展开 -->
+        <Button Name="MinimizedChip" ZIndex="21" IsVisible="False"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Height="40" Margin="0,0,84,27" Padding="14,0" CornerRadius="20" Cursor="Hand"
+                Background="{DynamicResource QaSurfaceBrush}"
+                BorderBrush="{DynamicResource QaLineBrush}" BorderThickness="1">
+            <StackPanel Orientation="Horizontal" Spacing="9">
+                <TextBlock Name="MinimizedChipText" FontSize="12.5" VerticalAlignment="Center"
+                           Text="安装窗口已最小化" />
+                <TextBlock Text="展开" FontSize="12.5" VerticalAlignment="Center" Classes="dim" />
+            </StackPanel>
+        </Button>
+
         <!-- 右下角下载入口：只在有任务时出现，点开进入「任务管理」整页 -->
         <Button Name="DownloadFab" ZIndex="20" Margin="0,0,22,22" Width="50" Height="50" Padding="0"
                 IsVisible="False"

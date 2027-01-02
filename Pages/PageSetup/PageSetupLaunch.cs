@@ -144,6 +144,9 @@ public sealed class PageSetupLaunch : UserControl, IRefreshablePage
                 _cfg.SetText(index switch { 1 => "minimize", 2 => "hide", _ => "keep" }, "launch", "launcher_visibility");
                 _cfg.Save();
             }),
+            UiKit.Toggle(ModLang.T("launch.showLog"), _cfg.Flag(true, "launch", "show_log"),
+                value => { _cfg.SetFlag(value, "launch", "show_log"); _cfg.Save(); },
+                ModLang.T("launch.showLogNote")),
             UiKit.Pick(ModLang.T("launch.priority"), PriorityLabels, PriorityIndex(),
                 index =>
                 {

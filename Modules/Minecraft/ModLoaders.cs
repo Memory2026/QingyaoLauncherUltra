@@ -362,15 +362,6 @@ public static class ModLoaders
     private static async Task DownloadAsync(HttpClient http, string url, string target, CancellationToken ct)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        var tmp = target + ".part";
-        using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
-        {
-            resp.EnsureSuccessStatusCode();
-            await using var input = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-            await using var output = File.Create(tmp);
-            await input.CopyToAsync(output, ct).ConfigureAwait(false);
-        }
-        if (File.Exists(target)) File.Delete(target);
-        File.Move(tmp, target);
+        await ModNet.SaveAsync(http, url, target, null, ct).ConfigureAwait(false);
     }
 }

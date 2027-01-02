@@ -39,6 +39,7 @@ public partial class PageModPackDrop : UserControl, IBuiltinModal
         cancel.Click += (_, _) => Close();
         install.Click += async (_, _) => await OnInstallAsync().ConfigureAwait(true);
         nameBox.TextChanged += (_, _) => ValidateName();
+        this.FindControl<Button>("MinimizeButton")!.Click += (_, _) => Minimize();
 
         Fill();
     }
@@ -216,9 +217,19 @@ public partial class PageModPackDrop : UserControl, IBuiltinModal
         Finished?.Invoke(result);
     }
 
-    // 安装途中按 Esc 不该直接关掉窗口内容，先取消下载
-    public void Cancel()
+    /// <summary>
+    /// 最小化：把这张卡片从浮出层摘下来，安装 / 下载在后台继续跑；
+    /// 主界面右下角的进度圆钮和左下角的「展开」胶囊都能把它叫回来。
+    /// </summary>
+    private void Minimize()
     {
+        WinMain.Current?.MinimizeBuiltinModal(this);
+        ModNotify.Info(_busy ? "安装已最小化" : "已收起安装窗口",
+            _busy ? "下载在后台继续，右下角可以看到进度，点右下角可再展开。" : "点右下角可以再展开。");
+    }
+
+    // 安装途中按 Esc 不该直接关掉窗口内容，先取消下载
+    public void Cancel()    {
         if (_busy)
         {
             _cts?.Cancel();

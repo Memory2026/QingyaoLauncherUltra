@@ -66,6 +66,8 @@ public partial class WinMain : Window
             _globalBackgroundBitmap = null;
             // 音乐服务（Java 子进程）跟着启动器一起收拾，并把播放设置写回配置
             ModMuonium.Shared.Shutdown();
+            // 启动日志窗口是独立小窗，主窗口退掉时不能留个孤儿窗口在上面
+            WinLaunchLog.CloseOpen();
         };
 
         // 选中版本的隔离目录先备好（首次会从启动器文件夹播种一次 mods / config / 存档）
@@ -113,6 +115,13 @@ public partial class WinMain : Window
                 if (host is not null) host.Content = current.Page;
                 if (current.Page is IRefreshablePage refreshable) refreshable.OnShown();
             }
+        });
+
+        // 启动日志：进程真的起来之后才弹（启动失败的抛错不该开窗），默认打开，可在设置 · 启动里关
+        _services.Game.Started += version => Dispatcher.UIThread.Post(() =>
+        {
+            if (!_services.Config.Flag(true, "launch", "show_log")) return;
+            WinLaunchLog.Open(version);
         });
 
         // 设置 · 启动 里的「启动器可见性」：游戏起来后最小化或隐藏自己
@@ -694,6 +703,59 @@ public partial class WinMain : Window
         if (host is not null) host.Content = null;
         var layer = this.FindControl<Border>("ModalLayer");
         if (layer is not null) layer.IsVisible = false;
+        _minimizedModal = null;
+        ShowMinimizedChip(false);
+    }
+
+    /// <summary>被最小化的安装卡片（资源包 / 整合包），下载在后台继续跑，对象要留住。</summary>
+    private Control? _minimizedModal;
+
+    public bool HasMinimizedModal => _minimizedModal is not null;
+
+    /// <summary>
+    /// 最小化内置浮出层：只是从树上摘下来，控件本身和它的异步安装都还在跑，
+    /// 因此「取消」「完成」这些状态不会丢，再展开就回到原样。
+    /// </summary>
+    public void MinimizeBuiltinModal(Control page)
+    {
+        var host = this.FindControl<ContentControl>("ModalHost");
+        if (host?.Content is not Control current || !ReferenceEquals(current, page)) return;
+
+        host.Content = null;
+        var layer = this.FindControl<Border>("ModalLayer");
+        if (layer is not null) layer.IsVisible = false;
+
+        _minimizedModal = page;
+        ShowMinimizedChip(true);
+    }
+
+    /// <summary>把最小化的卡片放回浮出层。</summary>
+    public void RestoreBuiltinModal()
+    {
+        var page = _minimizedModal;
+        if (page is null) return;
+        _minimizedModal = null;
+        ShowMinimizedChip(false);
+        ShowBuiltinModal(page);
+    }
+
+    private void ShowMinimizedChip(bool visible)
+    {
+        var chip = this.FindControl<Button>("MinimizedChip");
+        if (chip is null) return;
+        chip.IsVisible = visible;
+        if (visible) UpdateMinimizedChip();
+    }
+
+    private void UpdateMinimizedChip()
+    {
+        var text = this.FindControl<TextBlock>("MinimizedChipText");
+        if (text is null) return;
+        var running = ModDownloads.HasRunning;
+        var pct = ModDownloads.AverageFraction;
+        text.Text = running
+            ? $"安装窗口已最小化　{Math.Clamp(pct, 0, 1) * 100:0}%"
+            : "安装窗口已最小化";
     }
 
     private void HideLoginLayer()
@@ -734,6 +796,9 @@ public partial class WinMain : Window
         var fab = this.FindControl<Button>("DownloadFab");
         if (fab is not null) fab.Click += (_, _) => OpenTasksPage();
 
+        var chip = this.FindControl<Button>("MinimizedChip");
+        if (chip is not null) chip.Click += (_, _) => RestoreBuiltinModal();
+
         ModDownloads.Changed += ScheduleDownloadRefresh;
         ModNotify.Posted += item => Dispatcher.UIThread.Post(() => ShowToast(item));
 
@@ -765,6 +830,7 @@ public partial class WinMain : Window
         // 已经站在任务管理页里就不必再显示入口
         fab.IsVisible = ModDownloads.Any && _tasksPage is null;
         UpdateFabRing(ModDownloads.HasRunning, ModDownloads.AverageFraction);
+        if (_minimizedModal is not null) UpdateMinimizedChip();
     }
 
     /// <summary>点圆按钮 → 整页切到「任务管理」（PCL 也是这样，不弹小面板、不另开窗口）。</summary>

@@ -119,6 +119,24 @@ public static class ModLaunchBuilder
 
         jvm = jvm.Select(a => Substitute(a, variables)).ToList();
 
+        // NeoForge / Forge 用 -DignoreList 告诉 BootstrapLauncher「哪些 classpath 上的 jar 不要
+        // 转成模块」。整合包（inheritsFrom 父版本）里这句写的是 ${version_name}.jar，展开后
+        // 是实例名，而真正挂在 classpath 末尾的是父版本的 1.21.1.jar，于是原版 jar 被当成
+        // 额外模块加载，和 NeoForge 的 minecraft 模块导出同一个包，直接
+        // 「Modules minecraft and _1._21._1 export package net.minecraft.client」崩掉。
+        // 这里把真实客户端 jar 的文件名补进 ignoreList，跟官方启动器/PCL 的效果一致。
+        var jarName = Path.GetFileName(clientJar);
+        for (var i = 0; i < jvm.Count; i++)
+        {
+            if (!jvm[i].StartsWith("-DignoreList=", StringComparison.Ordinal)) continue;
+            var items = jvm[i].Substring("-DignoreList=".Length)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+            if (!items.Any(x => x.Equals(jarName, StringComparison.OrdinalIgnoreCase)))
+                items.Add(jarName);
+            jvm[i] = "-DignoreList=" + string.Join(',', items);
+        }
+
         // 内存参数放在最前面（-XstartOnFirstThread 之后仍有效）
         jvm.Insert(0, $"-Xmx{memoryMb}m");
         var xms = initialMemoryMb > 0 ? Math.Clamp(initialMemoryMb, 512, memoryMb) : Math.Max(512, memoryMb / 2);

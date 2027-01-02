@@ -139,35 +139,19 @@ public sealed class Downloader
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(task.TargetPath)!);
-                var tmp = task.TargetPath + ".part";
-                using (var response = await _http.GetAsync(ModMirror.Url(task.Url), HttpCompletionOption.ResponseHeadersRead, ct)
-                           .ConfigureAwait(false))
-                {
-                    response.EnsureSuccessStatusCode();
-                    await using var src = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                    await using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None,
-                                     1 << 16, useAsync: true))
-                    {
-                        // 自己读块，才能边下边报字节进度
-                        var buffer = new byte[1 << 16];
-                        long read = 0;
-                        int n;
-                        while ((n = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-                        {
-                            await dst.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
-                            read += n;
-                            onBytes?.Invoke(read);
-                        }
-                    }
-                }
+                // 游戏本体的 jar / 资源包动辄几十兆，走多线程分块下载；进度按累计字节回传
+                var progress = onBytes is null
+                    ? null
+                    : new Progress<(long Done, long Total)>(p => onBytes(p.Done));
+                await ModNet.SaveAsync(_http, ModMirror.Url(task.Url), task.TargetPath, progress, ct)
+                    .ConfigureAwait(false);
 
-                if (!string.IsNullOrEmpty(task.Sha1) && !Sha1Matches(tmp, task.Sha1))
+                if (!string.IsNullOrEmpty(task.Sha1) && !Sha1Matches(task.TargetPath, task.Sha1))
                 {
-                    try { File.Delete(tmp); } catch { }
+                    try { File.Delete(task.TargetPath); } catch { }
                     continue;
                 }
 
-                File.Move(tmp, task.TargetPath, overwrite: true);
                 return true;
             }
             catch (OperationCanceledException)

@@ -35,13 +35,15 @@ public static class ModCli
                 case "--shortcut":
                     Console.WriteLine(ModShortcut.Create());
                     return 0;
+                case "--repair":
+                    return RepairMods(services);
                 case "--login-ms":
                     return LoginMsAsync(services, args.ElementAtOrDefault(1) ?? "otc").GetAwaiter().GetResult();
                 case "--install-pack":
                     return InstallPackAsync(services, args.ElementAtOrDefault(1) ?? "", args.ElementAtOrDefault(2))
                         .GetAwaiter().GetResult();
                 default:
-                    Console.Error.WriteLine($"未知参数：{args[0]}（可用：--check / --install <版本> / --launch <版本> / --shortcut / --login-ms [otc|plain] / --install-pack <整合包或模组> [实例名]）");
+                    Console.Error.WriteLine($"未知参数：{args[0]}（可用：--check / --install <版本> / --launch <版本> / --repair / --shortcut / --login-ms [otc|plain] / --install-pack <整合包或模组> [实例名]）");
                     return 2;
             }
         }
@@ -120,6 +122,14 @@ public static class ModCli
         Console.WriteLine($"配置文件：{ModBase.ConfigPath}");
         Console.WriteLine($"游戏目录：{cfg.GameRoot}");
         Console.WriteLine($"当前版本：{(string.IsNullOrWhiteSpace(cfg.SelectedVersion) ? "未选择" : cfg.SelectedVersion)}");
+        var isolation = ModInstance.Mode(cfg);
+        var isolationLabel = isolation switch
+        {
+            ModInstance.IsolationMode.None => "不隔离（所有版本共用）",
+            ModInstance.IsolationMode.Mods => "仅隔离模组与配置",
+            _ => "隔离所有实例",
+        };
+        Console.WriteLine($"实例隔离：{isolationLabel} → {ModInstance.Dir(cfg, cfg.SelectedVersion)}");
         var account = cfg.ActiveAccount;
         Console.WriteLine($"当前账户：{(account is null ? "未登录" : $"{account.Name}（{account.Mode}，{account.Uuid}）")}");
         Console.WriteLine($"内存：{cfg.MemoryMb} MB");
@@ -133,8 +143,30 @@ public static class ModCli
             Console.WriteLine($"  Java {runtime.Major} · {runtime.Source}\n    {runtime.ExePath}");
     }
 
-    private static async Task<int> InstallAsync(ModServices services, string versionId)
+    /// <summary>
+    /// 全量扫一遍所有实例的 mods：把不属于该实例加载器的 jar 改名成 .jar.disabled。
+    /// 只改名不删除，随时能在模组列表里启用回来。
+    /// </summary>
+    private static int RepairMods(ModServices services)
     {
+        var cfg = services.Config;
+        var locals = services.Repository.GetLocalVersions(cfg.GameRoot);
+        var total = 0;
+        foreach (var version in locals)
+        {
+            var disabled = ModInstance.QuarantineIncompatible(cfg.GameRoot, version.Id);
+            if (disabled.Count == 0) continue;
+            total += disabled.Count;
+            Console.WriteLine($"{version.Id}（{ModInstance.LoaderOf(cfg.GameRoot, version.Id)}）禁用 {disabled.Count} 个：");
+            foreach (var item in disabled) Console.WriteLine($"  - {item}");
+        }
+        Console.WriteLine(total == 0
+            ? "没有发现和实例加载器不兼容的模组。"
+            : $"共禁用 {total} 个不兼容模组（只改名为 .jar.disabled，文件仍在原处）。");
+        return 0;
+    }
+
+    private static async Task<int> InstallAsync(ModServices services, string versionId)    {
         if (string.IsNullOrWhiteSpace(versionId))
         {
             Console.Error.WriteLine("用法：Qingyao --install <版本号>");

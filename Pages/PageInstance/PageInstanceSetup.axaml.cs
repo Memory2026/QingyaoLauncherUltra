@@ -558,8 +558,8 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
 
     private string GameDir() => _config.GameRoot;
 
-    /// <summary>版本隔离：这个实例自己的游戏目录（mods / config / saves 都在里面）。</summary>
-    private string InstanceDir() => ModInstance.Dir(_config.GameRoot, _versionId);
+    /// <summary>版本隔离：按设置算出的当前实例游戏目录（不隔离时就是启动器文件夹本身）。</summary>
+    private string InstanceDir() => ModInstance.Dir(_config, _versionId);
 
     private void OpenFolder(string path)
     {
@@ -1588,6 +1588,7 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
 
             progress.Text = "正在打包…";
             var root = GameDir();
+            var instDir = InstanceDir();
             var versionDir = System.IO.Path.Combine(root, "versions", _versionId);
             var extras = new[] { "mods", "config", "resourcepacks", "shaderpacks", "schematics" };
 
@@ -1598,12 +1599,13 @@ public partial class PageInstanceSetup : UserControl, IBuiltinModal
                 AddDirectory(zip, versionDir, "versions/" + _versionId);
                 foreach (var extra in extras)
                 {
-                    var path = System.IO.Path.Combine(root, extra);
+                    // 隔离时取实例自己的目录；不隔离时 instDir 就是启动器文件夹，导出的是共用的那份
+                    var path = System.IO.Path.Combine(instDir, extra);
                     if (Directory.Exists(path)) AddDirectory(zip, path, extra);
                 }
                 foreach (var single in new[] { "options.txt", "servers.dat" })
                 {
-                    var path = System.IO.Path.Combine(root, single);
+                    var path = System.IO.Path.Combine(instDir, single);
                     if (File.Exists(path)) zip.CreateEntryFromFile(path, single);
                 }
             });
